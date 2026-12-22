@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Practical notes on AI foundations, AI in the software lifecycle, AI forward deployed engineering and programming.">
+<meta name="description" content="A personal blog of technology explorations: AI, programming and cloud.">
 <meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
 <title>Synqmatic</title>
@@ -23,191 +23,126 @@
 </div>
 <div class="wrap">
 <section class="hero">
-  <p class="eyebrow">Notes on using AI where it works</p>
-  <h1>What works when you build with AI, ship it, and put it inside real work.</h1>
-  <p class="lede">Synqmatic is a notebook written while learning. It covers four tracks: how AI tools behave, how software gets built with them, how they get deployed inside a company's real workflows, and the code around the model. Each note shows the evidence, including what failed.</p>
+  <p class="eyebrow">A personal notebook</p>
+  <h1>Notes from exploring AI, programming and cloud.</h1>
+  <p class="lede">Synqmatic is where I write down what I learn while exploring areas of technology I'm interested in. It has three sections, AI, Programming and Cloud, and each is split into smaller topics. Each note shows the evidence, including what failed.</p>
   <div class="actions">
-    <a class="btn" href="#tracks">Browse the tracks</a>
+    <a class="btn" href="#sections">Browse the sections</a>
   </div>
 </section>
 </div>
 
 <div class="wrap">
-<section class="block" id="tracks">
-  <p class="eyebrow">Four tracks</p>
-  <h2>Every note sits under one of four headings.</h2>
-  <nav class="tracknav" aria-label="Tracks"><a href="foundations/index.html">Foundations</a><a href="ai-sdlc/index.html">AI SDLC</a><a href="fde/index.html">FDE</a><a href="programming/index.html">Programming</a></nav>
+<section class="block" id="sections">
+  <p class="eyebrow">Three sections</p>
+  <h2>Every note sits under one of three headings.</h2>
+  <nav class="tracknav" aria-label="Sections"><a href="ai/index.html">AI</a><a href="programming/index.html">Programming</a><a href="cloud/index.html">Cloud</a></nav>
 </section>
 </div>
 
 <div class="wrap">
-<section class="block" id="foundations">
+<section class="block" id="ai">
   <div class="trackrow">
     <div class="trackinfo">
-      <p class="eyebrow">Foundations</p>
-      <h2>AI foundations</h2>
-      <p class="tagline">How the tools actually behave.</p>
-      <p class="body">Models, prompting, context, retrieval, agents and evaluation. The working knowledge the other tracks depend on.</p>
-      <ul class="topics"><li>Prompting</li><li>Context</li><li>Retrieval</li><li>Agents</li><li>Evals</li><li>Cost and latency</li><li>Safety</li></ul>
+      <p class="eyebrow">AI</p>
+      <h2>AI</h2>
+      <p class="tagline">How the tools behave, and what to do with them.</p>
+      <p class="body">Models and hosting, putting AI inside real workflows, building software with AI, and the networks under GPU clusters.</p>
+      <nav class="tracknav subnav" aria-label="AI sub-sections">
+        <a href="ai/overview/index.html">AI Overview</a>
+        <a href="ai/fde/index.html">AI FDE</a>
+        <a href="ai/sdlc/index.html">AI SDLC</a>
+        <a href="ai/data-center-networking/index.html">AI Data Center Networking</a>
+      </nav>
     </div>
     <div class="toplist">
       <p class="eyebrow">Latest post</p>
       <ul class="entries compact">
-        <li class="entry" data-group="Hosting">
-          <span class="stage">Hosting</span>
-          <time class="date" datetime="2026-11-12">Nov 12, 2026</time>
-          <div>
-            <h3><a href="foundations/posts/how-clouds-host-claude.html">Who actually runs Claude on a cloud?</a></h3>
-            <p>How Bedrock, Vertex AI and Foundry host Claude, why AWS runs the model in accounts Anthropic cannot see, and where the clouds differ.</p>
-          </div>
-          <span class="status">Draft</span>
-        </li>
-      </ul>
-      <a class="more" href="foundations/index.html">All posts<span class="sr"> in AI foundations</span></a>
-    </div>
-  </div>
-</section>
-</div><div class="wrap">
-<section class="block" id="ai-sdlc">
-  <div class="trackrow">
-    <div class="trackinfo">
-      <p class="eyebrow">AI SDLC</p>
-      <h2>AI in the software lifecycle</h2>
-      <p class="tagline">Building software with AI at every stage.</p>
-      <p class="body">From requirements to operations: where coding agents help, where they add risk, and which human checks stay in place.</p>
-      <ul class="topics">
-        <li>Requirements</li>
-        <li>Design</li>
-        <li>Coding agents</li>
-        <li>Code review</li>
-        <li>Testing</li>
-        <li>CI/CD</li>
-        <li>Docs</li>
-        <li>Governance</li>
-      </ul>
-    </div>
-    <div class="toplist">
-      <p class="eyebrow">Latest post</p>
-      <ul class="entries compact">
-        <li class="entry" data-group="Overview">
-          <span class="stage">Overview</span>
-          <time class="date" datetime="2026-11-14">Nov 14, 2026</time>
-          <div>
-            <h3><a href="ai-sdlc/posts/ai-across-the-sdlc.html">Where AI sits in the software lifecycle</a></h3>
-            <p>A stage-by-stage map of what AI changes across plan, design, build, test, deploy and maintain, and why review and verification become the constraint.</p>
-          </div>
-          <span class="status">Draft</span>
-        </li>
-      </ul>
-      <a class="more" href="ai-sdlc/index.html">All posts<span class="sr"> in AI in the software lifecycle</span></a>
-    </div>
-  </div>
-</section>
-</div><div class="wrap">
-<section class="block" id="fde">
-  <div class="trackrow">
-    <div class="trackinfo">
-      <p class="eyebrow">FDE</p>
-      <h2>AI Forward deployed engineering</h2>
-      <p class="tagline">Putting AI inside a real workflow.</p>
-      <p class="body">Audit how the work really runs, decide which steps need a model, build it, prove it with evals, deploy it in shadow mode, then watch it.</p>
-      <ul class="topics">
-        <li>Workflow audit</li>
-        <li>Judgment calls</li>
-        <li>Build</li>
-        <li>Evals</li>
-        <li>Deployment</li>
-        <li>Observability</li>
-      </ul>
-    </div>
-    <div class="toplist">
-      <p class="eyebrow">Latest post</p>
-      <ul class="entries compact">
-        <li class="entry" data-group="Build">
-          <span class="stage">Build</span>
+        <li class="entry">
+          <span class="stage">AI FDE</span>
           <time class="date" datetime="2026-11-22">Nov 22, 2026</time>
           <div>
-            <h3><a href="fde/case-study/pw1/build-plan-for-pw1.html">Build Plan for Primary Workflow 1: What Do We Build First?</a></h3>
+            <h3><a href="ai/fde/case-study/pw1/build-plan-for-pw1.html">Build Plan for Primary Workflow 1: What Do We Build First?</a></h3>
             <p>One script, failure routes, run records and a shadow-mode deployment plan for the first primary workflow. Part 4 of Primary Workflow 1 in the live case study.</p>
           </div>
           <span class="status">Draft</span>
         </li>
       </ul>
-      <a class="more" href="fde/index.html">All posts<span class="sr"> in AI Forward deployed engineering</span></a>
+      <a class="more" href="ai/index.html">Explore AI<span class="sr"> sub-sections</span></a>
     </div>
   </div>
 </section>
-</div><div class="wrap">
+</div>
+
+<div class="wrap">
 <section class="block" id="programming">
   <div class="trackrow">
     <div class="trackinfo">
       <p class="eyebrow">Programming</p>
       <h2>Programming</h2>
-      <p class="tagline">The code around the model.</p>
-      <p class="body">Python first, TypeScript where it fits. Calling models from code, handling their output safely, and testing code whose results vary.</p>
-      <ul class="topics">
-        <li>Python</li>
-        <li>TypeScript</li>
-        <li>Structured output</li>
-        <li>Async</li>
-        <li>Testing</li>
-        <li>Tooling</li>
-      </ul>
+      <p class="tagline">Learning to build things in code.</p>
+      <p class="body">Python for now: calling models from code, handling their output safely, and testing code whose results vary.</p>
+      <nav class="tracknav subnav" aria-label="Programming sub-sections">
+        <a href="programming/python/index.html">Python</a>
+      </nav>
     </div>
     <div class="toplist">
       <p class="eyebrow">Latest post</p>
       <ul class="entries compact">
-        <li class="entry" data-group="Python">
+        <li class="entry">
           <span class="stage">Python</span>
           <time class="date" datetime="2026-11-12">Nov 12, 2026</time>
           <div>
-            <h3><a href="programming/posts/calling-claude-on-bedrock.html">Calling Claude on Bedrock from Python</a></h3>
+            <h3><a href="programming/python/posts/calling-claude-on-bedrock.html">Calling Claude on Bedrock from Python</a></h3>
             <p>A small script that makes a basic Claude call on Bedrock, passes context, manages tokens, and shows the Converse, streaming and InvokeModel options.</p>
           </div>
           <span class="status">Draft</span>
         </li>
       </ul>
-      <a class="more" href="programming/index.html">All posts<span class="sr"> in Programming</span></a>
+      <a class="more" href="programming/index.html">Explore Programming<span class="sr"> sub-sections</span></a>
     </div>
   </div>
 </section>
-<!-- <section class="block" id="cloud">
+</div>
+
+<div class="wrap">
+<section class="block" id="cloud">
   <div class="trackrow">
     <div class="trackinfo">
       <p class="eyebrow">Cloud</p>
       <h2>Cloud</h2>
       <p class="tagline">Deploying and managing (AI) applications in the cloud.</p>
-      <p class="body"></p>
-      <ul class="topics">
-        <li>AWS</li>
-        <li>Azure</li>
-        <li>GCP</li>
-        <li>OCI</li>
-        <li>Aviatrix</li>
-      </ul>
+      <p class="body">Platform notes for AWS, Azure, GCP and OCI, and Aviatrix networking across them.</p>
+      <nav class="tracknav subnav" aria-label="Cloud sub-sections">
+        <a href="cloud/aws/index.html">AWS</a>
+        <a href="cloud/azure/index.html">Azure</a>
+        <a href="cloud/gcp/index.html">GCP</a>
+        <a href="cloud/oci/index.html">OCI</a>
+        <a href="cloud/aviatrix/index.html">Aviatrix</a>
+      </nav>
     </div>
     <div class="toplist">
       <p class="eyebrow">Latest post</p>
       <ul class="entries compact">
-        <li class="entry" data-group="AWS">
-          <span class="stage">AWS</span>
-          <time class="date" datetime="2026-11-12">Nov 15, 2026</time>
+        <li class="entry">
+          <span class="stage">Aviatrix</span>
+          <time class="date" datetime="2026-11-21">Nov 21, 2026</time>
           <div>
-            <h3><a href="cloud/aws/index.html">AWS</a></h3>
-            <p>Guidelines and best practices for the AWS platform.</p>
+            <h3><a href="cloud/aviatrix/edge/standalone-gateways-vs-ha-groups.html">Standalone gateways versus HA groups</a></h3>
+            <p>Why Edge sites are easier to operate as standalone gateways than as HA groups, the trade-offs, and a proposed migration path.</p>
           </div>
           <span class="status">Draft</span>
         </li>
       </ul>
-      <a class="more" href="cloud/index.html">All posts<span class="sr"> in Cloud</span></a>
+      <a class="more" href="cloud/index.html">Explore Cloud<span class="sr"> sub-sections</span></a>
     </div>
   </div>
-</section> -->
+</section>
 </div>
 
 <div class="wrap">
 <footer class="site-f">
-  <span>Synqmatic. Notes on applied AI.</span>
+  <span>Synqmatic. A notebook of technology explorations.</span>
 </footer>
 </div>
 </body>

@@ -196,6 +196,9 @@ details.author p{font-size:.98rem;color:var(--muted);margin-top:10px}
 .tracknav a{font:500 .85rem var(--f-mono);border:1px solid var(--line);padding:8px 14px;border-radius:999px;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
 .tracknav a:hover{border-color:var(--muted)}
 .tracknav a[aria-current="page"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tracknav a[aria-current="true"]{border-color:var(--fg)}
+.tracknav.subnav{margin-top:10px}
+.tracknav.subnav a{font-size:.8rem;padding:6px 12px}
 .page-head .topics{margin-top:20px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .qlist{list-style:none;margin:0;padding:0;max-width:44rem;border-bottom:1px solid var(--line)}
@@ -286,9 +289,5 @@ button{touch-action:manipulation}
 
 /* live case study series page and callout */
 .seriesstatus{font-size:1.05rem}
-.seriesbox{margin:28px 0 0;padding:18px 20px;border:1px solid var(--line);border-radius:2px}
-.seriesbox h2{font-size:1.3rem;margin:4px 0 8px}
-.seriesbox p:not(.eyebrow){color:var(--muted);max-width:42em}
-.seriesbox .back{margin-top:12px}
 .back+.back{margin-left:20px}
 .sortnote a{color:inherit}

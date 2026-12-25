@@ -6,7 +6,7 @@ Personal blog of technology explorations. Static site for GitHub Pages (custom d
 
 Three sections, each split into sub-sections. Every folder below is a page at `<folder>/index.html`.
 
-- `ai/`: `overview/`, `fde/` (has `case-study/` with `bw1/`, `pw1/`), `sdlc/`, `data-center-networking/`
+- `ai/`: `overview/`, `fde/` (has `case-study/` with `bw1/`, `pw1/`), `sdlc/`, `data-center-architecture/` (has `gpu-architecture/`, `memory-hierarchy/`, `interconnects-networking/`, `storage-systems/`)
 - `programming/`: `python/`
 - `cloud/`: `aws/`, `azure/`, `gcp/`, `oci/`, `aviatrix/` (has `edge/`)
 

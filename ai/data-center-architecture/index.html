@@ -28,6 +28,8 @@
   <p class="crumbs"><a href="../../index.html">Synqmatic</a> / <a href="../index.html">AI</a> / AI Data Center Architecture</p>
   <h1>AI Data Center Architecture</h1>
   <p>How an AI data center is put together, from the GPU up to the cluster: the accelerators, the memory that feeds them, the networks that join them, and the storage behind them.</p>
+  <p>Training an LLM physically relies on specialized accelerators (GPUs/TPUs), high-bandwidth memory, ultra-fast networking fabrics, and high-throughput storage working together to move and multiply massive matrices.</p>
+  <p>Because large models do not fit on a single chip, modern LLM training is essentially a distributed systems problem. Data flows continuously from storage into system RAM, across a PCIe bus into accelerator memory, and between thousands of chips simultaneously to synchronize math updates.</p>
   <ul class="topics">
     <li>GPUs</li>
     <li>HBM and host memory</li>

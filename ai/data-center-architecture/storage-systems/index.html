@@ -27,7 +27,9 @@
 <div class="page-head">
   <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI Data Center Architecture</a> / Storage Systems</p>
   <h1>Storage Systems</h1>
-  <p>Local NVMe SSDs for local caching, and distributed file systems.</p>
+  <p>AI training datasets are often hundreds of gigabytes to terabytes in size, and must be streamed to all GPUs in a cluster simultaneously. Storage systems are designed to handle this high throughput:</p>
+  <p>• Local NVMe SSDs: High-speed flash drives inside each server node provide scratch space for fast local caching and temporary checkpoints.</p>
+  <p>• Parallel Distributed File Systems (e.g., Lustre, VAST, Ceph): Networked flash storage arrays stream terabytes of tokenized datasets to all nodes simultaneously and absorb massive "checkpoint" saves (snapshots of the model's weights saved periodically in case a hardware component fails).</p>
   <nav class="tracknav" aria-label="Sections">
     <a href="../../index.html" aria-current="true">AI</a>
     <a href="../../../programming/index.html">Programming</a>
@@ -38,6 +40,12 @@
     <a href="../../fde/index.html">AI FDE</a>
     <a href="../../sdlc/index.html">AI SDLC</a>
     <a href="../index.html" aria-current="true">AI Data Center Architecture</a>
+  </nav>
+  <nav class="tracknav subnav" aria-label="AI data center architecture sub-sections">
+    <a href="../gpu-architecture/index.html">GPU Architecture</a>
+    <a href="../memory-hierarchy/index.html">Memory Hierarchy</a>
+    <a href="../interconnects-networking/index.html">Interconnects and Networking</a>
+    <a href="../storage-systems/index.html" aria-current="true">Storage Systems</a>
   </nav>
 </div>
 <section class="block" id="posts">

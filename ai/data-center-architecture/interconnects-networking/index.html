@@ -27,7 +27,10 @@
 <div class="page-head">
   <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI Data Center Architecture</a> / Interconnects and Networking</p>
   <h1>Interconnects and Networking</h1>
-  <p>Intra-node networking that connects GPUs within a single physical host, and inter-node networking that connects hosts for RDMA, using InfiniBand and RoCEv2.</p>
+  <p>Because a single GPU cannot hold a large model or train it fast enough, hardware relies on tiered networking to split the workload:</p>
+  <p>• Intra-Node Interconnects (NVLink / NVSwitch, Infinity Fabric): High-speed copper or board traces that link GPUs inside the same physical server (typically 8 GPUs per server) at hundreds of gigabytes per second, allowing them to act like one giant processor.</p>
+  <p>• Inter-Node Scale-Out Fabric (InfiniBand or RoCEv2 Ethernet): Specialized Host Channel Adapters (HCAs), optical transceivers, cables, and top-of-rack/spine switches connect hundreds or thousands of servers together. They use RDMA (Remote Direct Memory Access) so one GPU can read or write directly to another server's GPU memory without slowing down the host CPUs.</p>
+  <p>• PCIe Bus: Connects the host CPUs, network cards (NICs/HCAs), NVMe drives, and GPUs inside each chassis.</p>
   <nav class="tracknav" aria-label="Sections">
     <a href="../../index.html" aria-current="true">AI</a>
     <a href="../../../programming/index.html">Programming</a>
@@ -38,6 +41,12 @@
     <a href="../../fde/index.html">AI FDE</a>
     <a href="../../sdlc/index.html">AI SDLC</a>
     <a href="../index.html" aria-current="true">AI Data Center Architecture</a>
+  </nav>
+  <nav class="tracknav subnav" aria-label="AI data center architecture sub-sections">
+    <a href="../gpu-architecture/index.html">GPU Architecture</a>
+    <a href="../memory-hierarchy/index.html">Memory Hierarchy</a>
+    <a href="../interconnects-networking/index.html" aria-current="true">Interconnects and Networking</a>
+    <a href="../storage-systems/index.html">Storage Systems</a>
   </nav>
 </div>
 <section class="block" id="posts">

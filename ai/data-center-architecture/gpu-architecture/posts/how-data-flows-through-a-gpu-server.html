@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How data moves through storage, system RAM, the CPU, PCIe, GPU memory and the GPU inside one AI server, and why the model should fit in GPU memory.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How data flows through a GPU server | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">AI</a> / <a href="../../index.html">AI Data Center Architecture</a> / <a href="../index.html">GPU Architecture</a> / How data flows through a GPU server</p>
+  <h1>A GPU server runs best when the whole model stays in GPU memory.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-25</dd></div>
+    <div><dt>Section</dt><dd>AI / AI Data Center Architecture / GPU Architecture</dd></div>
+    <div><dt>Topic</dt><dd>Data flow</dd></div>
+    <div><dt>Reading time</dt><dd>4 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: tracing how data moves through one AI server, from storage to the GPU and back.</li>
+      <li>What I found: on an NVIDIA H100, GPU memory is about 50 times faster than the PCIe link that feeds it (3.35 TB/s against 64 GB/s each way). Most of the design follows from that gap.</li>
+      <li>What I would do next: look at how GPUs talk to each other, inside one server and between servers.</li>
+    </ul>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>I knew that GPUs do the processing for AI, but not how they sit inside a physical server. A server already has storage, RAM and a CPU. I wanted to know what each part does once a GPU is added, and what path the data takes.</p>
+    <p>This is desk research. I did not run anything on real hardware, and the speeds below are published peak figures.</p>
+  </section>
+
+  <section id="parts">
+    <h2>Two sides joined by PCIe</h2>
+    <p>The CPU side prepares and feeds the data. The GPU side does the heavy math.</p>
+    <figure class="alloc">
+      <svg viewBox="0 0 420 290" width="100%" style="max-width:520px;display:block;font:500 13px var(--f-display)" role="img" aria-labelledby="flow-title flow-desc">
+        <title id="flow-title">Data path inside a GPU server</title>
+        <desc id="flow-desc">On the CPU side, storage feeds system RAM, and the CPU works on data in system RAM. PCIe connects system RAM to GPU memory. On the GPU side, the GPU reads from and writes to GPU memory.</desc>
+        <g fill="var(--surface)" stroke="var(--muted)">
+          <rect x="10" y="40" width="150" height="50"/><rect x="10" y="130" width="150" height="50"/><rect x="10" y="220" width="150" height="50"/>
+        </g>
+        <g fill="var(--agent-bg)" stroke="var(--agent)">
+          <rect x="260" y="40" width="150" height="50"/><rect x="260" y="130" width="150" height="50"/>
+        </g>
+        <g stroke="var(--fg)" stroke-width="1.5" fill="none">
+          <path d="M85 220V182M81 188l4-6 4 6"/>
+          <path d="M85 128V92M81 98l4-6 4 6M81 122l4 6 4-6"/>
+          <path d="M162 155H258M168 151l-6 4 6 4M252 151l6 4-6 4"/>
+          <path d="M335 128V92M331 98l4-6 4 6M331 122l4 6 4-6"/>
+        </g>
+        <g fill="var(--muted)" text-anchor="middle"><text x="85" y="24">CPU side</text><text x="335" y="24">GPU side</text><text x="210" y="144">PCIe</text></g>
+        <g fill="var(--fg)" text-anchor="middle"><text x="85" y="70">CPU</text><text x="85" y="160">System RAM</text><text x="85" y="250">Storage (NVMe)</text></g>
+        <g fill="var(--agent-ink)" text-anchor="middle"><text x="335" y="70">GPU</text><text x="335" y="160">GPU memory</text></g>
+      </svg>
+      <figcaption>The GPU has no disk of its own, so everything it works on arrives over a link such as PCIe.</figcaption>
+    </figure>
+    <div class="tablewrap" style="margin-top:24px"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">What it does for AI</th><th role="columnheader">Example peak speed</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Part">Storage (NVMe)</td><td role="cell" data-label="What it does for AI">Permanent home for datasets, model files and checkpoints</td><td role="cell" data-label="Example peak speed">Close to 14 GB/s for a fast PCIe 5.0 drive</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">System RAM</td><td role="cell" data-label="What it does for AI">Staging area for data on its way to the GPU</td><td role="cell" data-label="Example peak speed">460.8 GB/s per socket (AMD EPYC 9004, DDR5)</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">CPU</td><td role="cell" data-label="What it does for AI">Loads files, prepares inputs, builds batches and tells the GPU what to run</td><td role="cell" data-label="Example peak speed">Not applicable</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">PCIe</td><td role="cell" data-label="What it does for AI">Link between the two sides</td><td role="cell" data-label="Example peak speed">64 GB/s each way (PCIe 5.0 x16)</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">GPU memory (HBM)</td><td role="cell" data-label="What it does for AI">Holds the model weights and the data being worked on</td><td role="cell" data-label="Example peak speed">3.35 TB/s (NVIDIA H100 SXM, 80 GB)</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">GPU</td><td role="cell" data-label="What it does for AI">Runs matrix math across thousands of cores in parallel</td><td role="cell" data-label="Example peak speed">Not applicable</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="flow">
+    <h2>What happens when you use a model</h2>
+    <ol>
+      <li><b>Load the model.</b> The weights go from storage to system RAM, then across PCIe into GPU memory. This happens once, and they stay there.</li>
+      <li><b>Prepare the input.</b> A prompt arrives in system RAM, and the CPU turns it into tokens, which are numbers.</li>
+      <li><b>Transfer.</b> The tokens are copied across PCIe into GPU memory. They are tiny compared with the weights.</li>
+      <li><b>Compute.</b> The GPU reads weights and data from GPU memory, does the math and writes the results back, over and over. Nearly all the work happens in this loop.</li>
+      <li><b>Return.</b> Output tokens go back to system RAM, and the CPU turns them into text.</li>
+    </ol>
+    <p>Training uses the same path with two differences. Batches of data stream from storage to the GPU continuously, and the GPU updates the weights as it goes, with checkpoints saved to storage from time to time.</p>
+  </section>
+
+  <section id="pcie">
+    <h2>What PCIe is</h2>
+    <p>PCIe stands for Peripheral Component Interconnect Express. It is the high-speed connection that links the CPU to devices such as GPUs, NVMe drives and network cards. Two things set its speed:</p>
+    <ul>
+      <li><b>Lanes.</b> More lanes carry more data at once. GPUs usually use 16 (written x16) and NVMe drives usually use 4 (x4).</li>
+      <li><b>Generation.</b> Each version doubles the data rate. At x16, that is roughly 32 GB/s each way for PCIe 4.0, 64 GB/s for 5.0 and 128 GB/s for 6.0.</li>
+    </ul>
+    <p>Vendors often add both directions together, so the same PCIe 5.0 x16 link appears as 128 GB/s on NVIDIA's H100 page.</p>
+  </section>
+
+  <section id="practice">
+    <h2>What it means in practice</h2>
+    <p>Take 80 GB, the full memory of an H100 SXM. At peak speed, sending it across PCIe 5.0 takes about 1.25 seconds. The GPU can read the same 80 GB from its own memory in about 0.024 seconds.</p>
+    <ul>
+      <li><b>Fit the model in GPU memory.</b> If part of it sits in system RAM, the GPU keeps waiting on PCIe.</li>
+      <li><b>Split large models across GPUs.</b> Servers with eight H100s connect them with NVLink, at 900 GB/s per GPU. That is about seven times the PCIe 5.0 figure, with both directions counted.</li>
+      <li><b>Skip the extra copy where you can.</b> NVIDIA's GPUDirect Storage moves data between storage and GPU memory directly, without a stop in system RAM.</li>
+    </ul>
+  </section>
+
+  <section id="wrong">
+    <h2>What this leaves out</h2>
+    <ul>
+      <li>Real speeds are lower than the peak figures here, and I have not measured any.</li>
+      <li>The figures come from one GPU model and one CPU family. Newer parts are faster.</li>
+      <li>Some systems join the CPU and GPU with a faster link than PCIe. NVIDIA's Grace Hopper does this at 900 GB/s.</li>
+      <li>This covers one server. Traffic between servers uses a separate network.</li>
+    </ul>
+  </section>
+
+  <section id="change">
+    <h2>What I would change</h2>
+    <p>I started with six parts in mind: storage, RAM and a processor on each side. The GPU side has no storage of its own, so the picture is five parts and a link. The link turned out to matter as much as the parts.</p>
+  </section>
+
+  <section id="open">
+    <h2>Open questions</h2>
+    <ul>
+      <li>How much slower does a model run when a small part of it sits in system RAM?</li>
+      <li>When does storage, rather than PCIe, become the slowest step in training?</li>
+      <li>How do InfiniBand and RoCE carry data between GPUs in different servers?</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100 GPU (NVIDIA)</a></li>
+      <li><a href="https://www.amd.com/content/dam/amd/en/documents/epyc-business-docs/datasheets/amd-epyc-9004-series-processors-datasheet.pdf">AMD EPYC 9004 Series data sheet (AMD, PDF)</a></li>
+      <li><a href="https://hothardware.com/news/pci-express-60-spec-finalized-bandwidth-next-gen-ssds-gpus">PCI Express 6.0 spec finalized (HotHardware)</a></li>
+      <li><a href="https://hothardware.com/reviews/amd-genoa-data-center-cpu-launch">AMD EPYC 9004 launch, with PCIe 5.0 SSD speeds (HotHardware)</a></li>
+      <li><a href="https://docs.nvidia.com/gpudirect-storage/overview-guide/">GPUDirect Storage overview guide (NVIDIA)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all GPU Architecture notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

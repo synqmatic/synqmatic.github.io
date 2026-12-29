@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How OCI IAM works for someone coming from AWS or Azure, what changed when identity domains replaced IDCS, and how to name a domain in a policy.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>OCI IAM: identity domains and policies | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">OCI</a> / <a href="../index.html">IAM</a> / OCI IAM: identity domains and policies</p>
+  <h1>In OCI, a group outside the Default identity domain needs its domain name in every policy that uses it.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-29</dd></div>
+    <div><dt>Section</dt><dd>Cloud / OCI</dd></div>
+    <div><dt>Topic</dt><dd>OCI / IAM</dd></div>
+    <div><dt>Reading time</dt><dd>4 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: mapping OCI IAM to what I know from AWS and Azure, and reading how identity domains changed it.</li>
+      <li>What I found: OCI policies grant four broad verbs to groups. If a group is outside the Default domain, each statement that uses it needs the domain name.</li>
+    </ul>
+  </section>
+
+  <section id="model">
+    <h2>The OCI IAM model</h2>
+    <p>Nothing is allowed until a policy statement allows it. Statements are written in readable text instead of JSON:</p>
+    <pre><code>Allow group &lt;group_name&gt; to &lt;verb&gt; &lt;resource-type&gt; in &lt;location&gt; [where &lt;conditions&gt;]</code></pre>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Entity</th><th role="columnheader">What it is</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Entity">Tenancy</td><td role="cell" data-label="What it is">The top-level boundary, also called the root compartment. It contains everything else.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">Identity domain</td><td role="cell" data-label="What it is">A container for users, groups, sign-in settings and federation. A tenancy can have several.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">User</td><td role="cell" data-label="What it is">A person or machine that can authenticate, with a console password, API signing key or other credential.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">Group</td><td role="cell" data-label="What it is">A set of users. Policies grant access to groups, not to named users.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">Dynamic group</td><td role="cell" data-label="What it is">A group whose members are resources, such as compute instances, matched by rules.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity"><span style="white-space:nowrap">Compartment</span></td><td role="cell" data-label="What it is">A logical container for resources, nestable up to six levels. Each resource is in exactly one. Policies inherit downward.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">Policy</td><td role="cell" data-label="What it is">A set of statements attached to a compartment or the tenancy.</td></tr>
+        <tr role="row"><td role="cell" data-label="Entity">Network source</td><td role="cell" data-label="What it is">A named set of IP addresses that a policy can use to restrict where requests come from.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Four verbs</h3>
+    <p>Each verb includes everything above it in this table.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Verb</th><th role="columnheader">What it adds</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Verb"><code>inspect</code></td><td role="cell" data-label="What it adds">List resources, without confidential details</td></tr>
+        <tr role="row"><td role="cell" data-label="Verb"><code>read</code></td><td role="cell" data-label="What it adds">Get the resource itself</td></tr>
+        <tr role="row"><td role="cell" data-label="Verb"><code>use</code></td><td role="cell" data-label="What it adds">Work with and update existing resources</td></tr>
+        <tr role="row"><td role="cell" data-label="Verb"><code>manage</code></td><td role="cell" data-label="What it adds">Everything, including create and delete</td></tr>
+      </tbody>
+    </table></div>
+    <p>Family resource types such as <code>virtual-network-family</code>, <code>instance-family</code> and <code>volume-family</code> bundle related resources, so one statement covers the set.</p>
+    <h3>Machine identity</h3>
+    <ul>
+      <li><b>Instance principals.</b> A compute instance in a dynamic group calls OCI APIs with a certificate that rotates automatically, so no credentials are stored.</li>
+      <li><b>Resource principals.</b> The same idea for other resources, such as functions.</li>
+      <li><b>Service principals.</b> <code>Allow service &lt;service_name&gt; to ...</code> lets an Oracle service act on your resources.</li>
+    </ul>
+  </section>
+
+  <section id="compare">
+    <h2>Coming from AWS or Azure</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Concept</th><th role="columnheader">OCI</th><th role="columnheader">AWS</th><th role="columnheader">Azure</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Concept">Top-level boundary</td><td role="cell" data-label="OCI">Tenancy</td><td role="cell" data-label="AWS">Account</td><td role="cell" data-label="Azure">Entra ID tenant</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">Resource hierarchy</td><td role="cell" data-label="OCI">Nested compartments</td><td role="cell" data-label="AWS">Accounts and OUs</td><td role="cell" data-label="Azure">Management groups, subscriptions, resource groups</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">Users and groups</td><td role="cell" data-label="OCI">In an identity domain</td><td role="cell" data-label="AWS">IAM users and groups</td><td role="cell" data-label="Azure">Entra ID users and groups</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">Policy format</td><td role="cell" data-label="OCI">Readable statements, verb based</td><td role="cell" data-label="AWS">JSON, action based</td><td role="cell" data-label="Azure">Role definitions plus role assignments</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">Policy target</td><td role="cell" data-label="OCI">Groups, dynamic groups, services</td><td role="cell" data-label="AWS">Users, groups, roles, resources</td><td role="cell" data-label="Azure">Users, groups, service principals, managed identities</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">Machine identity</td><td role="cell" data-label="OCI">Dynamic groups with instance or resource principals</td><td role="cell" data-label="AWS">Roles with instance profiles</td><td role="cell" data-label="Azure">Managed identities</td></tr>
+        <tr role="row"><td role="cell" data-label="Concept">IP restrictions</td><td role="cell" data-label="OCI">Network sources</td><td role="cell" data-label="AWS">Policy conditions</td><td role="cell" data-label="Azure">Conditional Access</td></tr>
+      </tbody>
+    </table></div>
+    <p>Three things take getting used to. Compartments give account-like isolation inside one tenancy. Access goes to groups. And four verbs are simpler than action-level permissions, but coarser.</p>
+    <h3>Deny policies</h3>
+    <p>OCI added explicit deny statements in November 2025. They use the same syntax with <code>deny</code> at the start, and they take precedence over allow statements. A few things to know first:</p>
+    <ul>
+      <li>They are off by default. Only the default administrator group can turn them on, and that cannot be undone.</li>
+      <li>That administrator group is always exempt from them.</li>
+      <li>The verbs work the other way round. Denying <code>manage</code> blocks only <code>manage</code>, while denying <code>inspect</code> blocks all four.</li>
+    </ul>
+  </section>
+
+  <section id="domains">
+    <h2>From IDCS to identity domains</h2>
+    <p>Older tenancies ran two identity systems. Native OCI IAM handled infrastructure. Identity Cloud Service (IDCS) had its own console and user directory, and handled application single sign-on, federation and MFA. IDCS groups were mapped to OCI groups, which policies then referenced.</p>
+    <p>Oracle merged the two. Each IDCS instance became an identity domain, and the original OCI users and groups became part of the Default domain. The compartment model did not change.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Aspect</th><th role="columnheader">Native IAM (before)</th><th role="columnheader">IDCS (before)</th><th role="columnheader">Identity domains (now)</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Aspect">Scope</td><td role="cell" data-label="Native IAM (before)">Infrastructure</td><td role="cell" data-label="IDCS (before)">Application sign-on and federation</td><td role="cell" data-label="Identity domains (now)">Both</td></tr>
+        <tr role="row"><td role="cell" data-label="Aspect">Directory</td><td role="cell" data-label="Native IAM (before)">Native user store</td><td role="cell" data-label="IDCS (before)">Separate user store</td><td role="cell" data-label="Identity domains (now)">One per identity domain</td></tr>
+        <tr role="row"><td role="cell" data-label="Aspect">Console</td><td role="cell" data-label="Native IAM (before)">OCI Console</td><td role="cell" data-label="IDCS (before)">Separate console</td><td role="cell" data-label="Identity domains (now)">OCI Console</td></tr>
+        <tr role="row"><td role="cell" data-label="Aspect">Group to policy</td><td role="cell" data-label="Native IAM (before)">Direct</td><td role="cell" data-label="IDCS (before)">Through group mapping</td><td role="cell" data-label="Identity domains (now)">Direct</td></tr>
+      </tbody>
+    </table></div>
+    <p>In a migrated tenancy, expect at least two domains: <code>Default</code>, and <code>OracleIdentityCloudService</code> for the old IDCS instance. Old group mappings are kept so that existing policies still work. Check who is in the <code>OCI_Administrators</code> group carried over from IDCS, because it grants broad access.</p>
+    <h3>Naming the domain in a policy</h3>
+    <p>A group in the Default domain can be referenced by name alone. A group in any other domain needs the domain name first:</p>
+    <pre><code>Allow group &lt;GROUP_NAME&gt; to manage virtual-network-family in compartment &lt;COMPARTMENT&gt;
+Allow group 'OracleIdentityCloudService'/'&lt;GROUP_NAME&gt;' to manage virtual-network-family in compartment &lt;COMPARTMENT&gt;</code></pre>
+    <p>If you leave the domain out, OCI reads the statement as though the group is in Default. The policy then does not apply to the group you meant.</p>
+  </section>
+
+  <section id="checklist">
+    <h2>What to check in a tenancy</h2>
+    <ul>
+      <li>Does the tenancy show Domains under Identity &amp; Security? If so, it uses identity domains.</li>
+      <li>Which domain holds each group that your policies name?</li>
+      <li>Do any old IDCS group mappings, or <code>OCI_Administrators</code>, grant more access than you intend?</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.oracle.com/en-us/iaas/Content/Identity/policieshow/how-policies-work.htm">How policies work (Oracle)</a></li>
+      <li><a href="https://docs.oracle.com/iaas/Content/Identity/policysyntax/subject.htm">Policy subjects and domain names (Oracle)</a></li>
+      <li><a href="https://docs.oracle.com/iaas/Content/Identity/policysyntax/denypolicies.htm">Deny policies (Oracle)</a></li>
+      <li><a href="https://docs.oracle.com/iaas/Content/Identity/Tasks/managingcompartments.htm">Managing compartments (Oracle)</a></li>
+      <li><a href="https://docs.oracle.com/iaas/Content/Identity/Reference/corepolicyreference.htm">Policy details for the core services (Oracle)</a></li>
+      <li><a href="https://docs.oracle.com/en-us/iaas/Content/Identity/conversion/overview.htm">Identity Cloud Service instances become identity domains (Oracle)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all IAM notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How a Cloud Build private pool connects to a VPC you already have, which routes reach its workers, and why exporting a default route is not enough to control their egress.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>Cloud Build private pools in an existing VPC | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">GCP</a> / <a href="../index.html">Cloud Build</a> / Cloud Build private pools in an existing VPC</p>
+  <h1>Cloud Build private pool workers run in Google's network, so exporting your VPC's default route does not control their egress.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-29</dd></div>
+    <div><dt>Section</dt><dd>Cloud / GCP</dd></div>
+    <div><dt>Topic</dt><dd>GCP / Cloud Build</dd></div>
+    <div><dt>Reading time</dt><dd>7 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a Terraform lab that adds a Cloud Build private pool to a VPC that already exists, plus a small test build that shows which path the workers take to the internet.</li>
+      <li>What I found: the workers see only the routes that can cross a VPC peering. Google's documentation also says an exported default route is ignored, so sending worker traffic through your own NAT or appliance takes more specific routes.</li>
+      <li>What I would do next: run the lab and record what the test build prints. I have no results from it yet.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>Cloud Build is Google Cloud's managed build service. A build is an ordered list of steps, and each step runs as a container on a worker that Google creates for that build. By default the worker comes from a shared public pool. A private pool is dedicated to you and can be connected to your VPC.</p>
+    <p>The question here is what happens when that VPC already has its own way out to the internet, such as a NAT instance or a network appliance. Do builds on the private pool use it?</p>
+  </section>
+
+  <section id="architecture">
+    <h2>Where the workers run</h2>
+    <p>The workers do not run inside your VPC. They run in a VPC that Google owns, called the service producer network. It connects to yours with VPC Network Peering, set up through private services access (PSA).</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Component</th><th role="columnheader">Managed by</th><th role="columnheader">Created by the lab</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Component">Existing VPC and its internet egress path</td><td role="cell" data-label="Managed by">You</td><td role="cell" data-label="Created by the lab">No</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Reserved /24 range for PSA</td><td role="cell" data-label="Managed by">You</td><td role="cell" data-label="Created by the lab">Yes</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">PSA connection, a peering named <code>servicenetworking-googleapis-com</code></td><td role="cell" data-label="Managed by">Configured by you, operated by Google</td><td role="cell" data-label="Created by the lab">Yes, unless the VPC already has one</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Custom route import and export on that peering</td><td role="cell" data-label="Managed by">You</td><td role="cell" data-label="Created by the lab">Optional</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Worker pool resource</td><td role="cell" data-label="Managed by">You</td><td role="cell" data-label="Created by the lab">Yes</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Service producer network and the workers</td><td role="cell" data-label="Managed by">Google</td><td role="cell" data-label="Created by the lab">No</td></tr>
+      </tbody>
+    </table></div>
+    <p>A VPC has only one PSA connection, shared by every service that uses it. If you already use Cloud SQL with a private IP, the connection may be there.</p>
+    <p>Private Service Connect is not an alternative. It appears in the worker pool API, but Google marks it as deprecated and no longer supported.</p>
+  </section>
+
+  <section id="routes">
+    <h2>Which routes reach the workers</h2>
+    <p>Because the connection is a peering, the peering rules decide what the workers can reach.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Route in your VPC</th><th role="columnheader">Reaches the workers?</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Route in your VPC">Subnet routes (private IPv4)</td><td role="cell" data-label="Reaches the workers?">Always</td></tr>
+        <tr role="row"><td role="cell" data-label="Route in your VPC">Custom routes, static or dynamic</td><td role="cell" data-label="Reaches the workers?">Only when your side exports them and the other side imports them</td></tr>
+        <tr role="row"><td role="cell" data-label="Route in your VPC">Static routes with the default internet gateway as next hop</td><td role="cell" data-label="Reaches the workers?">Never</td></tr>
+        <tr role="row"><td role="cell" data-label="Route in your VPC">Static routes with a network tag</td><td role="cell" data-label="Reaches the workers?">Never</td></tr>
+        <tr role="row"><td role="cell" data-label="Route in your VPC">Routes to networks behind another peering</td><td role="cell" data-label="Reaches the workers?">No. Peering is not transitive.</td></tr>
+      </tbody>
+    </table></div>
+    <p>The return path matters too. The next hop needs a route back to the reserved /24 range, or replies never reach the workers.</p>
+    <h3>The default route is a special case</h3>
+    <p>My first plan was to export the VPC's default route, as long as it was untagged and pointed at the appliance. Those conditions are necessary, but Google's documentation says they are not enough. The producer network has its own default route to the internet, and that one takes precedence, so an exported <code>0.0.0.0/0</code> is ignored.</p>
+    <p>The documented way round it is to export routes with a more specific destination. Google's guide to static egress IPs for private pools does this: a NAT VM in your VPC, a custom route for the destination range with that VM as next hop, and custom route export turned on.</p>
+  </section>
+
+  <section id="setup">
+    <h2>The Terraform</h2>
+    <p>You need an existing VPC, an unused /24 in its address space, Terraform 1.5 or later, the gcloud CLI, and the Cloud Build, Service Networking and Compute Engine APIs enabled. The core of the lab is two resources:</p>
+    <pre><code>resource "google_compute_network_peering_routes_config" "psa_routes" {
+  project              = var.project_id
+  peering              = "servicenetworking-googleapis-com"
+  network              = data.google_compute_network.existing.name
+  export_custom_routes = true
+  import_custom_routes = true
+}
+
+resource "google_cloudbuild_worker_pool" "pool" {
+  project  = var.project_id
+  name     = var.worker_pool_name
+  location = var.region
+
+  worker_config {
+    machine_type   = var.worker_machine_type
+    disk_size_gb   = 100
+    no_external_ip = var.no_external_ip
+  }
+
+  network_config {
+    peered_network          = data.google_compute_network.existing.id
+    peered_network_ip_range = "/24"
+  }
+}</code></pre>
+    <p>The resource that creates the PSA connection has no options for route exchange, so a separate one sets them on the peering by name. The lab also reserves the /24 and creates the connection, which you can switch off with a variable.</p>
+    <ol>
+      <li>Check for an existing connection with <code>gcloud services vpc-peerings list --network=VPC_NAME</code>. If there is one, tell the lab not to create another.</li>
+      <li>Set the project, region, VPC name and the start address of the unused /24.</li>
+      <li>Choose <code>no_external_ip</code>. Use <code>false</code> for a first connectivity check, where workers can reach the internet on their own. Use <code>true</code> for the egress test, where the only path is one that reaches the workers through the peering.</li>
+      <li>Run <code>terraform init</code>, <code>plan</code> and <code>apply</code>.</li>
+    </ol>
+  </section>
+
+  <section id="test">
+    <h2>The test build</h2>
+    <p>The <code>--worker-pool</code> flag puts the build on the private pool. Without it, the build runs on the shared default pool and never touches your VPC.</p>
+    <pre><code>gcloud builds submit --no-source \
+  --config=cloudbuild/test-egress.yaml \
+  --region=REGION \
+  --worker-pool=$(terraform output -raw worker_pool_id)</code></pre>
+    <p>The build asks an external service which public address the worker comes from, then prints the worker's route decision for a public address and its interfaces. Read the log with <code>gcloud builds log BUILD_ID --region=REGION</code>.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Result</th><th role="columnheader">Meaning</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Result">The VPC's egress address</td><td role="cell" data-label="Meaning">A route from your VPC reached the worker, and traffic left through your egress path</td></tr>
+        <tr role="row"><td role="cell" data-label="Result">No internet path, with <code>no_external_ip</code> set to <code>true</code></td><td role="cell" data-label="Meaning">No usable route to that destination reached the worker</td></tr>
+        <tr role="row"><td role="cell" data-label="Result">A different public address</td><td role="cell" data-label="Meaning">The worker used another path, for example its own external IP</td></tr>
+      </tbody>
+    </table></div>
+    <p>The first result is only possible if an exported route covers the address of the external service. With a default route alone, expect one of the other two.</p>
+  </section>
+
+  <section id="troubleshooting">
+    <h2>If the traffic takes the wrong path</h2>
+    <ol>
+      <li><b>Peering flags.</b> Check that custom route export and import are on for <code>servicenetworking-googleapis-com</code>, with <code>gcloud compute networks peerings list --network=VPC_NAME</code>.</li>
+      <li><b>Route properties.</b> The route needs a destination more specific than <code>0.0.0.0/0</code>, no network tag, and an instance or internal address as next hop.</li>
+      <li><b>Next hop.</b> The appliance must be running. An instance also needs IP forwarding enabled.</li>
+      <li><b>Firewall.</b> Allow traffic from the reserved /24 to the appliance. Rules written with network tags do not match workers.</li>
+      <li><b>Return route.</b> The appliance and the VPC must route replies back to the reserved /24.</li>
+      <li><b>External IP.</b> Set <code>no_external_ip</code> to <code>true</code> so the worker cannot fall back to its own address.</li>
+      <li><b>Connectivity Tests.</b> Test from an address in the reserved range to a public destination to see where the packet is dropped.</li>
+    </ol>
+  </section>
+
+  <section id="teardown">
+    <h2>Teardown</h2>
+    <p><code>terraform destroy</code> removes the pool, the route configuration and, if the lab created them, the reserved range and the connection. The existing VPC and its routes are not changed. Before you remove the connection, check that nothing else uses it, because every PSA service in the VPC shares it.</p>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>The Terraform was written without running <code>terraform validate</code>. Run <code>terraform fmt</code> and <code>terraform validate</code> before the first apply (<em>to be validated</em>).</li>
+      <li>That the route configuration resource applies cleanly to the <code>servicenetworking-googleapis-com</code> peering (<em>to be validated</em>).</li>
+      <li>That the producer side imports more specific routes for private pools in every region and configuration (<em>to be validated</em>).</li>
+      <li>That a build with no external IP can still reach Google APIs. Private Google Access and the VPC's own routing both affect this (<em>to be validated</em>).</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.cloud.google.com/vpc/docs/private-services-access">Private services access (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/vpc/docs/vpc-peering">VPC Network Peering (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/build/docs/private-pools/set-up-private-pool-to-use-in-vpc-network">Set up your environment to use private pools in a VPC network (Cloud Build)</a></li>
+      <li><a href="https://docs.cloud.google.com/build/docs/private-pools/access-external-resources-using-static-external-ip">Access external resources in a private network using a static external IP (Cloud Build)</a></li>
+      <li><a href="https://docs.cloud.google.com/build/docs/api/reference/rest/v1/projects.locations.workerPools">Worker pools REST reference (Cloud Build)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all Cloud Build notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

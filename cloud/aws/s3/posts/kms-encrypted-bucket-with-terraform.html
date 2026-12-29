@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="An S3 bucket that encrypts with a customer-managed KMS key by default, the stricter bucket policy that blocked a real uploader, and the permissions an uploader needs.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>Creating a KMS-encrypted S3 bucket with Terraform | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">AWS</a> / <a href="../index.html">S3</a> / Creating a KMS-encrypted S3 bucket with Terraform</p>
+  <h1>Default encryption was enough for a KMS-encrypted S3 bucket, and a stricter bucket policy blocked a real uploader.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-29</dd></div>
+    <div><dt>Section</dt><dd>Cloud / AWS</dd></div>
+    <div><dt>Topic</dt><dd>AWS / S3</dd></div>
+    <div><dt>Reading time</dt><dd>5 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a Terraform project that creates an S3 bucket and a customer-managed KMS key (CMK), and encrypts every object with that key by default.</li>
+      <li>What happened: a bucket policy that also checked the encryption headers refused a backup tool. With those two statements removed, the upload succeeded and the object was encrypted with the CMK.</li>
+      <li>What I would do next: find out which of the two statements blocked the tool, and test a restore.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>I wanted a bucket whose objects are encrypted with a key I control, with the key and the bucket both created by Terraform. The same project should work as a base for buckets that receive uploads from other services, such as a backup tool running under an assumed IAM role.</p>
+    <p>That second requirement is the harder one. The bucket has to accept uploads from a client whose request headers I do not control.</p>
+  </section>
+
+  <section id="setup">
+    <h2>What the project creates</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Item</th><th role="columnheader">Detail</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Item">KMS key</td><td role="cell" data-label="Detail">Customer-managed, with automatic rotation and an alias</td></tr>
+        <tr role="row"><td role="cell" data-label="Item">S3 bucket</td><td role="cell" data-label="Detail">Versioning on, and all four public access block settings on</td></tr>
+        <tr role="row"><td role="cell" data-label="Item">Default encryption</td><td role="cell" data-label="Detail">SSE-KMS with the CMK, and S3 Bucket Keys on</td></tr>
+        <tr role="row"><td role="cell" data-label="Item">Bucket policy</td><td role="cell" data-label="Detail">Denies any request not sent over TLS</td></tr>
+        <tr role="row"><td role="cell" data-label="Item">Versions</td><td role="cell" data-label="Detail">Terraform 1.3 or later, AWS provider 5.0 or later</td></tr>
+      </tbody>
+    </table></div>
+    <p>It is a single root module. The bucket name is the only required input. The region, key alias, key deletion window, <code>force_destroy</code> and tags all have defaults. You run it with the usual <code>terraform init</code>, <code>plan</code> and <code>apply</code>.</p>
+  </section>
+
+  <section id="encryption">
+    <h2>The encryption configuration</h2>
+    <p>Encryption has its own resource. The inline <code>server_side_encryption_configuration</code> block on <code>aws_s3_bucket</code> is deprecated in current provider versions.</p>
+    <pre><code>resource "aws_kms_key" "s3" {
+  description             = "CMK for S3 bucket"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.s3.arn
+    }
+    bucket_key_enabled = true
+  }
+}</code></pre>
+    <ul>
+      <li><b>Bucket Keys.</b> With <code>bucket_key_enabled</code> set, S3 uses a bucket-level key to protect object keys, so it makes fewer requests to KMS and costs less. It applies to new objects only. Anything uploaded earlier is unchanged.</li>
+      <li><b>Key policy.</b> The key has no explicit policy, so AWS applies the default one, which lets IAM policies in the account control access. A custom key policy still needs that statement, or the IAM permissions further down will have no effect.</li>
+    </ul>
+  </section>
+
+  <section id="policy">
+    <h2>The bucket policy that was too strict</h2>
+    <p>The policy now has one statement, which denies requests that do not use TLS:</p>
+    <pre><code>statement {
+  sid     = "DenyInsecureTransport"
+  effect  = "Deny"
+  actions = ["s3:*"]
+  resources = [
+    aws_s3_bucket.this.arn,
+    "${aws_s3_bucket.this.arn}/*",
+  ]
+
+  principals {
+    type        = "*"
+    identifiers = ["*"]
+  }
+
+  condition {
+    test     = "Bool"
+    variable = "aws:SecureTransport"
+    values   = ["false"]
+  }
+}</code></pre>
+    <p>An earlier version also denied <code>PutObject</code> requests in two cases:</p>
+    <ul>
+      <li>The <code>x-amz-server-side-encryption</code> header was not <code>aws:kms</code>.</li>
+      <li>The KMS key ID header did not match the CMK's ARN.</li>
+    </ul>
+    <p>A backup tool running under an assumed role was then refused, with an explicit deny in a resource-based policy. The tool sets its own encryption headers. The likeliest cause is that it passes the key in a form other than the full ARN, but I did not confirm which statement matched (<em>to be validated</em>).</p>
+    <p>I removed both statements and relied on default encryption. The trade-off is that default encryption covers uploads that do not ask for something else. A client can still request a different type of encryption. If you need to rule that out, add the statements back one at a time and test each with the real uploader.</p>
+  </section>
+
+  <section id="permissions">
+    <h2>What the uploader needs</h2>
+    <p>S3 permissions on the bucket are not enough. The principal that writes the objects also needs permissions on the KMS key. Without them, a multipart upload fails with <code>AccessDenied</code> on <code>kms:GenerateDataKey</code>, even though the S3 call itself was allowed. Attach this to the role the uploader assumes, scoped to the one key:</p>
+    <pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowBucketKmsKey",
+      "Effect": "Allow",
+      "Action": [
+        "kms:GenerateDataKey",
+        "kms:Decrypt",
+        "kms:DescribeKey"
+      ],
+      "Resource": "arn:aws:kms:REGION:ACCOUNT_ID:key/KEY_ID"
+    }
+  ]
+}</code></pre>
+    <ul>
+      <li><code>kms:GenerateDataKey</code> is needed to upload.</li>
+      <li><code>kms:Decrypt</code> is needed to read objects back, including restores. AWS also requires it for multipart uploads.</li>
+    </ul>
+    <p>Check which role makes the S3 calls. In some products the VM's instance profile can only assume a second role, and that second role needs the KMS permissions. The principal named in the <code>AccessDenied</code> message is the one to change.</p>
+  </section>
+
+  <section id="evidence">
+    <h2>Checking that it worked</h2>
+    <p>After an upload, look at the object with the AWS CLI:</p>
+    <pre><code>aws s3api head-object --bucket BUCKET_NAME --key OBJECT_KEY</code></pre>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Expected value</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Field"><code>ServerSideEncryption</code></td><td role="cell" data-label="Expected value"><code>aws:kms</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Field"><code>SSEKMSKeyId</code></td><td role="cell" data-label="Expected value">The CMK's ARN</td></tr>
+        <tr role="row"><td role="cell" data-label="Field"><code>BucketKeyEnabled</code></td><td role="cell" data-label="Expected value"><code>true</code></td></tr>
+      </tbody>
+    </table></div>
+    <p>The backup tool's upload showed all three. If <code>ServerSideEncryption</code> shows <code>AES256</code> instead, the uploader is asking for SSE-S3 and bypassing the CMK.</p>
+  </section>
+
+  <section id="wrong">
+    <h2>What is not covered yet</h2>
+    <ul>
+      <li><code>terraform validate</code> and <code>terraform plan</code> have not been run on this exact version of the project (<em>to be validated</em>).</li>
+      <li>Restoring an object encrypted this way has not been tested, so <code>kms:Decrypt</code> is unconfirmed end to end (<em>to be validated</em>).</li>
+      <li>Readers in another account need a custom key policy that grants them <code>kms:Decrypt</code>. The project does not include one.</li>
+      <li>Deleting the CMK makes every object encrypted with it unreadable once the deletion window ends. Keep the window at 30 days unless there is a reason to shorten it.</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html">Using server-side encryption with AWS KMS keys (Amazon S3 user guide)</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html">S3 Bucket Keys (Amazon S3 user guide)</a></li>
+      <li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html">Default key policy (AWS KMS developer guide)</a></li>
+      <li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html">Deleting KMS keys (AWS KMS developer guide)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all S3 notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

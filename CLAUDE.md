@@ -8,7 +8,7 @@ Three sections, each split into sub-sections. Every folder below is a page at `<
 
 - `ai/`: `overview/`, `fde/` (process articles are linked from the loop, general posts go in the post list), `data-center-architecture/` (has `gpu-architecture/`, `memory-hierarchy/`, `interconnects-networking/`, `storage-systems/`)
 - `programming/`: `python/`
-- `cloud/`: `aws/`, `azure/`, `gcp/`, `oci/`, `aviatrix/` (has `edge/`)
+- `cloud/`: `aws/` (has `s3/`), `azure/`, `gcp/` (has `cloud-build/`), `oci/` (has `iam/`), `aviatrix/` (has `edge/`)
 
 **Posts live only on the final page of a category.** A page with child pages is a hub: it lists its sub-sections, never posts.
 

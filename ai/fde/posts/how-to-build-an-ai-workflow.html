@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The third step of the AI FDE loop: how to turn a step allocation table into a workflow that runs end to end, stops for approval and logs every run.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How to build an AI workflow | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../css/styles.css">
+<script src="../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI FDE</a> / How to build an AI workflow</p>
+  <h1>Build the plain code first, then add the model calls.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-28</dd></div>
+    <div><dt>Section</dt><dd>AI / AI FDE</dd></div>
+    <div><dt>Topic</dt><dd>Step 3: Build</dd></div>
+    <div><dt>Reading time</dt><dd>3 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <p>Build turns the step allocation table into a working system. It is the third step of the AI FDE loop: audit, judgment, <b>build</b>, eval, deploy, observe, then back to audit.</p>
+    <ul>
+      <li><b>Input:</b> the operating map from the <a href="how-to-audit-a-workflow.html">audit</a> and the step allocation table from <a href="how-to-decide-which-steps-need-ai.html">judgment</a>.</li>
+      <li><b>Output:</b> a workflow that runs end to end on one real task and logs every run.</li>
+    </ul>
+  </section>
+
+  <section id="form">
+    <h2>1. Choose the form</h2>
+    <p>Let the step allocation decide, and write down the reason.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Form</th><th role="columnheader">Use it for</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Form">AI assistant with saved instructions</td><td role="cell" data-label="Use it for">Low-volume, judgment-heavy work that a person starts</td></tr>
+        <tr role="row"><td role="cell" data-label="Form">Packaged add-on linked to your systems</td><td role="cell" data-label="Use it for">Anything shared with a wider team</td></tr>
+        <tr role="row"><td role="cell" data-label="Form">Scheduled script with model calls</td><td role="cell" data-label="Use it for">Recurring work on a fixed schedule</td></tr>
+        <tr role="row"><td role="cell" data-label="Form">Hybrid: script, model calls and approval</td><td role="cell" data-label="Use it for">Most workflows</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="context">
+    <h2>2. Gather the context it needs</h2>
+    <ul>
+      <li>List the information this workflow reads, and add only that.</li>
+      <li>Keep details that change from case to case in data files. Never hardcode them.</li>
+    </ul>
+  </section>
+
+  <section id="deterministic">
+    <h2>3. Build the deterministic steps first</h2>
+    <ul>
+      <li>Write the fetches, joins, filters and writes in code.</li>
+      <li>Use a fixed sample in place of the model's output until the rest works.</li>
+    </ul>
+  </section>
+
+  <section id="model">
+    <h2>4. Add the model calls</h2>
+    <ul>
+      <li>Add one call for each agent step in the table.</li>
+      <li>Require a fixed output structure, and reject output that doesn't match it.</li>
+      <li>Tell the model to say what is missing instead of guessing.</li>
+    </ul>
+  </section>
+
+  <section id="approval">
+    <h2>5. Add the approval point</h2>
+    <ul>
+      <li>Stop before any write or send, and show the reviewer exactly what will go out.</li>
+      <li>A simple yes/no prompt is enough to start.</li>
+    </ul>
+  </section>
+
+  <section id="exceptions">
+    <h2>6. Handle the exceptions</h2>
+    <ul>
+      <li>Work through the audit's exception table row by row.</li>
+      <li>Retry temporary failures, with a limit. Escalate the rest.</li>
+    </ul>
+  </section>
+
+  <section id="log">
+    <h2>7. Log every run</h2>
+    <p>Save one structured record per run with:</p>
+    <ul>
+      <li>The run ID and time</li>
+      <li>The inputs</li>
+      <li>Each prompt and response</li>
+      <li>What was approved and by whom</li>
+      <li>Any corrections</li>
+      <li>The final output and status</li>
+    </ul>
+  </section>
+
+  <section id="order">
+    <h2>Build order across workflows</h2>
+    <ol>
+      <li><b>Scripts:</b> one script per workflow.</li>
+      <li><b>Shared service:</b> one backend for all workflows, once several scripts are proven.</li>
+      <li><b>Front end:</b> start inside a tool people already use, then add a separate app if a workflow needs structured input.</li>
+    </ol>
+  </section>
+
+  <section id="tips">
+    <h2>Tips</h2>
+    <ul>
+      <li><b>Build for one user first,</b> but keep case-specific details out of the code from day one.</li>
+      <li><b>Get one real case through early.</b> It shows gaps that sample data hides.</li>
+      <li><b>Add a dry-run option</b> that does everything except the final write.</li>
+      <li><b>Save the reviewer's corrections, not just the approved version.</b> They become eval cases.</li>
+      <li><b>Keep code and prompts in version control,</b> so you can tell which change caused a result.</li>
+      <li><b>Build on the systems people already use.</b> They stay the systems of record.</li>
+    </ul>
+  </section>
+
+  <section id="done">
+    <h2>Done when</h2>
+    <ul>
+      <li>It runs end to end on one real task with real data, and stops for approval.</li>
+      <li>Someone else can reconstruct the run from its log.</li>
+    </ul>
+  </section>
+  <a class="back" href="how-to-decide-which-steps-need-ai.html">Previous: Judgment</a> <a class="back" href="../index.html">Back to AI FDE</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

@@ -160,6 +160,7 @@ details.author{border:1px dashed var(--muted);background:var(--surface);padding:
 details.author summary{font:600 1rem var(--f-display);cursor:pointer}
 details.author p{font-size:.98rem;color:var(--muted);margin-top:10px}
 .back{display:inline-block;margin-top:24px;font:600 .95rem var(--f-display)}
+.back+.back{margin-left:20px}
 
 @media (prefers-reduced-motion: no-preference){
   .step,.chip,.btn{transition:background-color .15s,border-color .15s,color .15s,transform .1s}

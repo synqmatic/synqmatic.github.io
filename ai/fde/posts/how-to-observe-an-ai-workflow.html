@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The last step of the AI FDE loop: how to check that a live workflow still works, is being used and delivers the value predicted, and what to audit next.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How to observe an AI workflow | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../css/styles.css">
+<script src="../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI FDE</a> / How to observe an AI workflow</p>
+  <h1>Going live is where you find out if it was worth building.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-28</dd></div>
+    <div><dt>Section</dt><dd>AI / AI FDE</dd></div>
+    <div><dt>Topic</dt><dd>Step 6: Observe</dd></div>
+    <div><dt>Reading time</dt><dd>3 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <p>Observe checks that a live workflow still works, is being used and delivers the value predicted. It also shows what to audit next. It is the last step of the AI FDE loop: audit, judgment, build, eval, deploy, <b>observe</b>, then back to audit.</p>
+    <ul>
+      <li><b>Input:</b> run logs, and the value predicted in the <a href="how-to-audit-a-workflow.html">audit</a>.</li>
+      <li><b>Output:</b> a regular review, fixes to the workflow, and the next workflow to audit.</li>
+    </ul>
+  </section>
+
+  <section id="layers">
+    <h2>1. Track four layers</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Layer</th><th role="columnheader">What to track</th><th role="columnheader">Warning sign</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Layer">System health</td><td role="cell" data-label="What to track">Runs, errors, time and cost per run</td><td role="cell" data-label="Warning sign">Cost rising, or runs failing silently</td></tr>
+        <tr role="row"><td role="cell" data-label="Layer">Quality</td><td role="cell" data-label="What to track">Approval rate, edit rate, exception rate</td><td role="cell" data-label="Warning sign">Drafts heavily edited before approval</td></tr>
+        <tr role="row"><td role="cell" data-label="Layer">Business outcome</td><td role="cell" data-label="What to track">Hours, risk and revenue against the prediction</td><td role="cell" data-label="Warning sign">A gap in either direction</td></tr>
+        <tr role="row"><td role="cell" data-label="Layer">Adoption</td><td role="cell" data-label="What to track">People using it, share of eligible runs</td><td role="cell" data-label="Warning sign">People doing it by hand instead</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="review">
+    <h2>2. Review on a schedule</h2>
+    <ul>
+      <li>Name one person and set a recurring date.</li>
+      <li>Read a few full run logs each time, not only the totals.</li>
+      <li>If a number crosses the limit set at <a href="how-to-deploy-an-ai-workflow.html">deployment</a>, go back to shadow mode.</li>
+    </ul>
+  </section>
+
+  <section id="corrections">
+    <h2>3. Feed corrections back</h2>
+    <ul>
+      <li>Add each reviewer correction to the golden set, the test cases from the <a href="how-to-evaluate-an-ai-workflow.html">eval</a> step.</li>
+      <li>Run the full golden set after any change to the prompt, model or schema.</li>
+    </ul>
+  </section>
+
+  <section id="value">
+    <h2>4. Measure the value end to end</h2>
+    <ul>
+      <li><b>Cost:</b> hours spent per unit of work, with model cost included.</li>
+      <li><b>Risk:</b> missed items, errors that got through, outdated information.</li>
+      <li><b>Revenue:</b> capacity for more work, retention and growth. This is the hardest to attribute, so claim it carefully.</li>
+    </ul>
+    <p>Measure the whole workflow. Cutting a draft from 40 minutes to 4 means little if it then waits three days for review.</p>
+  </section>
+
+  <section id="next">
+    <h2>5. Find the next workflow</h2>
+    <ul>
+      <li>Check the steps before and after this one. Where did the queue go?</li>
+      <li>Record where the saved hours went, such as work from the backlog.</li>
+      <li>Score declined workflows again each quarter.</li>
+      <li>Take the new bottleneck into the next audit.</li>
+    </ul>
+  </section>
+
+  <section id="tips">
+    <h2>Tips</h2>
+    <ul>
+      <li><b>Start with three numbers:</b> edit rate, bypass rate (how often people do it by hand instead) and hours per run. Add more when a question needs them.</li>
+      <li><b>Calculate them from the run logs.</b> Numbers that depend on someone filling in a form stop arriving.</li>
+      <li><b>Find bypassed runs by comparing records.</b> Count the tasks in your tracking system against the runs in the log.</li>
+      <li><b>Ask people why they skipped it.</b> The reason is usually a missing case or one extra step.</li>
+      <li><b>Be suspicious of a perfect approval rate.</b> Check a few approved runs by hand to confirm they were read.</li>
+      <li><b>Alert on runs that didn't happen.</b> A scheduled job that never started produces no error.</li>
+    </ul>
+  </section>
+
+  <section id="done">
+    <h2>Done when</h2>
+    <p>This step doesn't end while the workflow is live. One pass of the loop is complete when:</p>
+    <ul>
+      <li>The actual result has been compared with the audit's prediction.</li>
+      <li>The next workflow to audit has been named.</li>
+    </ul>
+  </section>
+  <a class="back" href="how-to-deploy-an-ai-workflow.html">Previous: Deploy</a> <a class="back" href="../index.html">Back to AI FDE</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

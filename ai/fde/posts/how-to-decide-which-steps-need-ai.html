@@ -77,7 +77,7 @@
     <p>Give each step one of four categories:</p>
     <ul>
       <li><b>Deterministic:</b> code, an API call or a rule.</li>
-      <li><b>Agent:</b> a model call.</li>
+      <li><b>Model:</b> a call to an AI model.</li>
       <li><b>Human performs:</b> a person does the step.</li>
       <li><b>Human approves:</b> a machine did the step, and a person checks it before it commits.</li>
     </ul>
@@ -87,7 +87,7 @@
       <tbody role="rowgroup">
         <tr role="row"><td role="cell" data-label="Step">Talk to the requester</td><td role="cell" data-label="Category">Human performs</td><td role="cell" data-label="Reason">The conversation is the value</td><td role="cell" data-label="Exception route">None</td></tr>
         <tr role="row"><td role="cell" data-label="Step">Get the written request</td><td role="cell" data-label="Category">Deterministic</td><td role="cell" data-label="Reason">Same fetch every time</td><td role="cell" data-label="Exception route">Missing: ask the requester</td></tr>
-        <tr role="row"><td role="cell" data-label="Step">Extract the details</td><td role="cell" data-label="Category">Agent</td><td role="cell" data-label="Reason">Unstructured text</td><td role="cell" data-label="Exception route">Unclear detail: flag it</td></tr>
+        <tr role="row"><td role="cell" data-label="Step">Extract the details</td><td role="cell" data-label="Category">Model</td><td role="cell" data-label="Reason">Unstructured text</td><td role="cell" data-label="Exception route">Unclear detail: flag it</td></tr>
         <tr role="row"><td role="cell" data-label="Step">Review the details</td><td role="cell" data-label="Category">Human approves</td><td role="cell" data-label="Reason">Next step writes to a shared system</td><td role="cell" data-label="Exception route">Rejected: reviewer corrects it</td></tr>
         <tr role="row"><td role="cell" data-label="Step">Create the record</td><td role="cell" data-label="Category">Deterministic</td><td role="cell" data-label="Reason">Fixed fields, API call</td><td role="cell" data-label="Exception route">Write fails: retry, then flag</td></tr>
       </tbody>
@@ -97,7 +97,7 @@
   <section id="check">
     <h2>5. Check the table</h2>
     <ul>
-      <li><b>More than two agent steps:</b> go back to Gate 2. Ten steps usually come down to one or two model calls.</li>
+      <li><b>More than two model steps:</b> go back to Gate 2. Ten steps usually come down to one or two model calls.</li>
       <li><b>No "human approves" step:</b> the workflow isn't safe to deploy.</li>
     </ul>
   </section>

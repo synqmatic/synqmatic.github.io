@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The fifth step of the AI FDE loop: how to move a tested workflow into real work, first in shadow mode, then live with a person approving.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How to deploy an AI workflow | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../css/styles.css">
+<script src="../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI FDE</a> / How to deploy an AI workflow</p>
+  <h1>Run it alongside the manual process before it replaces anything.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-28</dd></div>
+    <div><dt>Section</dt><dd>AI / AI FDE</dd></div>
+    <div><dt>Topic</dt><dd>Step 5: Deploy</dd></div>
+    <div><dt>Reading time</dt><dd>3 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <p>Deploy moves a tested workflow into real work, first alongside the manual process and then in place of it. It is the fifth step of the AI FDE loop: audit, judgment, build, eval, <b>deploy</b>, observe, then back to audit.</p>
+    <ul>
+      <li><b>Input:</b> a working <a href="how-to-build-an-ai-workflow.html">build</a> and its <a href="how-to-evaluate-an-ai-workflow.html">eval</a> report.</li>
+      <li><b>Output:</b> a workflow in real use, with approval before every write or send, that someone else can run.</li>
+    </ul>
+  </section>
+
+  <section id="ready">
+    <h2>1. Check it is ready</h2>
+    <ul>
+      <li>The eval report is written, including what the system still gets wrong.</li>
+      <li>The boundaries say what it may and may not do.</li>
+      <li>Every run is logged and can be reconstructed.</li>
+      <li>The form you built is approved for the data it uses. If not, stay on internal-only data.</li>
+    </ul>
+  </section>
+
+  <section id="rules">
+    <h2>2. Set the rules before launch</h2>
+    <ul>
+      <li>Decide what result moves it out of shadow mode.</li>
+      <li>Decide what result sends it back, as a specific number.</li>
+      <li>Name the person who watches it.</li>
+    </ul>
+  </section>
+
+  <section id="shadow">
+    <h2>3. Run in shadow mode</h2>
+    <ul>
+      <li>Do the work by hand as usual, and run the system on the same task.</li>
+      <li>Compare the two outputs. Don't use the system's version yet.</li>
+      <li>Log each difference and which version was right.</li>
+      <li>Add the differences to the golden set, the test cases from the eval step.</li>
+    </ul>
+  </section>
+
+  <section id="live">
+    <h2>4. Go live with approval</h2>
+    <ul>
+      <li>Use the system's output, with a person approving every write or send.</li>
+      <li>Keep the manual path open.</li>
+    </ul>
+  </section>
+
+  <section id="handoff">
+    <h2>5. Hand it to a second person</h2>
+    <ul>
+      <li>Write a short runbook: what it does, how to start it, how to set up a new case, what it gets wrong and who to ask.</li>
+      <li>Start with a colleague's work, so the first visible win belongs to a peer.</li>
+      <li>Watch them run it from the runbook without helping. Fix the runbook wherever they get stuck.</li>
+    </ul>
+  </section>
+
+  <section id="adoption">
+    <h2>What makes people use it</h2>
+    <ul>
+      <li><b>It lives where they work,</b> with no new tool or login.</li>
+      <li><b>They can see what it did and why.</b> Otherwise they redo the work to be sure.</li>
+      <li><b>They can still do it by hand.</b> Use then shows whether it is worth using.</li>
+    </ul>
+  </section>
+
+  <section id="tips">
+    <h2>Tips</h2>
+    <ul>
+      <li><b>Write the shadow-mode output before looking at the system's.</b> Seeing its version first will influence yours.</li>
+      <li><b>Record minutes per task during shadow mode.</b> You are doing the manual work anyway, so it gives you a before-and-after number.</li>
+      <li><b>Start with a small share of the work,</b> then add more.</li>
+      <li><b>State the known failures up front.</b> People trust a tool more when they know where to look.</li>
+      <li><b>Explain it in five minutes:</b> the problem, the result, the evidence and the risk.</li>
+      <li><b>Ask for one specific thing next,</b> such as time or a second workflow.</li>
+    </ul>
+  </section>
+
+  <section id="done">
+    <h2>Done when</h2>
+    <ul>
+      <li>It runs on real work, with approval and a full log.</li>
+      <li>Someone else has run it without the author in the room.</li>
+    </ul>
+  </section>
+  <a class="back" href="how-to-evaluate-an-ai-workflow.html">Previous: Eval</a> <a class="back" href="../index.html">Back to AI FDE</a> <a class="back" href="how-to-observe-an-ai-workflow.html">Next: Observe</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

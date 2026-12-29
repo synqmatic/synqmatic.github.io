@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The first step of the AI FDE loop: how to map the way a workflow really runs, score it and write an operating map before anyone builds anything.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How to audit a workflow before adding AI | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../css/styles.css">
+<script src="../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../index.html">Synqmatic</a> / <a href="../../index.html">AI</a> / <a href="../index.html">AI FDE</a> / How to audit a workflow before adding AI</p>
+  <h1>Map how the work really runs before you build anything.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-28</dd></div>
+    <div><dt>Section</dt><dd>AI / AI FDE</dd></div>
+    <div><dt>Topic</dt><dd>Step 1: Audit</dd></div>
+    <div><dt>Reading time</dt><dd>4 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <p>The audit maps how a workflow really runs before anyone builds anything. It is the first step of the AI FDE loop: <b>audit</b>, judgment, build, eval, deploy, observe, then back to audit.</p>
+    <ul>
+      <li><b>Input:</b> one workflow, and the person who does the work.</li>
+      <li><b>Output:</b> one operating map, described in step 5 below.</li>
+      <li><b>Time:</b> about two weeks per workflow area. A few days to collect context, a week to trace and measure, and a few days to score and write the map.</li>
+    </ul>
+  </section>
+
+  <section id="scope">
+    <h2>1. Set the scope</h2>
+    <ul>
+      <li>Pick one workflow, not a whole role or function.</li>
+      <li>Name the owner: the person who does the work, not their manager.</li>
+      <li>Write down where the workflow starts and where it ends.</li>
+    </ul>
+  </section>
+
+  <section id="context">
+    <h2>2. Collect context</h2>
+    <ul>
+      <li>Pull three to five recent real examples, including one that went badly. Gather the original request, the working notes and the final output for each.</li>
+      <li>Walk through one example with the owner, from trigger to finish, and write down each step as it happened.</li>
+      <li>Check the other sources: emails, spreadsheets, written procedures, approvals, and the records in your project, ticketing and documentation tools.</li>
+      <li>Ask directly: "Where are you already using AI for this?" Those are good candidates.</li>
+    </ul>
+  </section>
+
+  <section id="trace">
+    <h2>3. Trace the findings</h2>
+    <ul>
+      <li><b>Triggers:</b> list every way the work can start (email, chat, ticket, call, task, verbal) and how often each one happens.</li>
+      <li><b>Steps:</b> mark the bottlenecks, the repetitive work and the points where someone makes a judgment call.</li>
+      <li><b>Systems:</b> note what each step reads from and writes to.</li>
+      <li><b>Neighbors:</b> map one step upstream and one step downstream, so the build doesn't just move the queue.</li>
+      <li><b>Time:</b> track real hours for a week. Record the baseline and the date.</li>
+      <li><b>Exceptions:</b> record what goes wrong in a table. The rows below are examples from a workflow that turns customer calls into follow-up tasks, run by a coordinator.</li>
+    </ul>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">What goes wrong</th><th role="columnheader">How it is handled today</th><th role="columnheader">Where it should route</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="What goes wrong">Call transcript is missing</td><td role="cell" data-label="How it is handled today">The coordinator works from their own notes</td><td role="cell" data-label="Where it should route">Ask the coordinator for notes, or stop and flag</td></tr>
+        <tr role="row"><td role="cell" data-label="What goes wrong">Bug is described by symptom, with no ID</td><td role="cell" data-label="How it is handled today">The coordinator searches the issue tracker for a likely match</td><td role="cell" data-label="Where it should route">Suggest matches, and the coordinator confirms</td></tr>
+        <tr role="row"><td role="cell" data-label="What goes wrong">Action item has no owner</td><td role="cell" data-label="How it is handled today">The coordinator decides who should take it</td><td role="cell" data-label="Where it should route">Escalate to the coordinator</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="score">
+    <h2>4. Score and tag</h2>
+    <p>Score the workflow from 1 to 5 on each of six signals, for a total out of 30. A high score means a better fit.</p>
+    <ul>
+      <li>Volume</li>
+      <li>Repetitiveness</li>
+      <li>Unstructured language</li>
+      <li>Judgment level: pattern-based calls score high, and deep expertise scores low</li>
+      <li>Data availability</li>
+      <li>Error tolerance</li>
+    </ul>
+    <p>Use the total to rank candidates against each other, not as a pass mark. Then tag the risk:</p>
+    <ul>
+      <li><b>Green:</b> internal data, low stakes. Build freely.</li>
+      <li><b>Yellow:</b> a person approves every action.</li>
+      <li><b>Red:</b> needs sign-off and documentation before anything ships.</li>
+    </ul>
+  </section>
+
+  <section id="map">
+    <h2>5. Write the operating map</h2>
+    <ul>
+      <li><b>Current state:</b> the steps as they happen today, exceptions included.</li>
+      <li><b>Future state:</b> the same work redesigned. Each step is assigned to code, a model or a person in the judgment step that follows.</li>
+      <li><b>Selected use case:</b> one workflow.</li>
+      <li><b>Boundaries:</b> what the system may do, and what it may not do.</li>
+      <li><b>Expected value:</b> hours, cost and errors, written as a prediction before the build.</li>
+    </ul>
+  </section>
+
+  <section id="tips">
+    <h2>Tips</h2>
+    <ul>
+      <li><b>Trust the workarounds over the written procedure.</b> Where they disagree, the workaround is the real process.</li>
+      <li><b>Ask about the last time, not the usual time.</b> "Walk me through the last one you did" gets real steps. "How does this work?" gets the clean version.</li>
+      <li><b>Ask "how did you know to do that?"</b> The answer is usually a rule nobody has written down.</li>
+      <li><b>Auditing your own work?</b> Take notes while you do the task. Steps you do by habit are easy to miss from memory.</li>
+      <li><b>Settle disagreements before encoding them.</b> If two people handle a case differently, it is a policy question to resolve first.</li>
+      <li><b>Choose frequent, routine work over impressive demos.</b> One-off work rarely repays a build.</li>
+      <li><b>Accept "don't automate this" as a result.</b></li>
+    </ul>
+  </section>
+
+  <section id="done">
+    <h2>Done when</h2>
+    <ul>
+      <li>The workflow owner has reviewed the map, and their objections are written down.</li>
+      <li>Someone who wasn't involved can read it and say what will be built, what it won't do, what it will cost and what number will prove it worked.</li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to AI FDE</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

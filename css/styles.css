@@ -285,9 +285,3 @@ button{touch-action:manipulation}
 @media(max-width:380px){
   .entry,.entries.compact .entry{grid-template-areas:"stage status" "date date" "main main";grid-template-columns:minmax(0,1fr) auto}
 }
-
-
-/* live case study series page and callout */
-.seriesstatus{font-size:1.05rem}
-.back+.back{margin-left:20px}
-.sortnote a{color:inherit}

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Two Aviatrix transit gateways in different regions share one BGP over LAN VPC on GCP: what the lab showed, the errors on the way, and how GCP should treat a prefix that both advertise.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>BGP over LAN on GCP with a shared VPC | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">Aviatrix</a> / <a href="../index.html">BGP over LAN</a> / BGP over LAN on GCP with a shared VPC</p>
+  <h1>Two regional Aviatrix transit gateways can share one BGP over LAN VPC on GCP, and each region should prefer its own gateway.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>Cloud / Aviatrix</dd></div>
+    <div><dt>Topic</dt><dd>Aviatrix / BGP over LAN</dd></div>
+    <div><dt>Reading time</dt><dd>9 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a Terraform lab where two Aviatrix transit gateways, in two regions, put their BGP over LAN interfaces in the same VPC.</li>
+      <li>What happened: the controller accepted both gateways, and the BGP sessions came up. I confirmed a learned test prefix on the second region's Cloud Router.</li>
+      <li>What I expect next: when both gateways advertise the same prefix, each region should prefer its own gateway instead of splitting traffic. That comes from Google's documentation. I have not tested it with live traffic yet.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>A common Aviatrix design on Google Cloud gives each region its own BGP over LAN VPC. Each regional transit gateway peers with a Cloud Router in that VPC through Network Connectivity Center (NCC). With two regions, that means two sets of subnets, Cloud Routers and firewall rules.</p>
+    <p>The alternative is one shared BGP over LAN VPC with a subnet per region. The lab asks three questions about it:</p>
+    <ol>
+      <li>Does the Aviatrix controller let two transit gateways place LAN interfaces in the same VPC?</li>
+      <li>Do both BGP sessions come up and exchange routes?</li>
+      <li>If both gateways advertise the same prefix, does GCP split the traffic, pick one gateway, or reject the second route?</li>
+    </ol>
+  </section>
+
+  <section id="how">
+    <h2>How BGP over LAN works on GCP</h2>
+    <ul>
+      <li><b>The LAN interface has its own VPC.</b> GCP requires each network interface on a VM to attach to a different VPC network. So the BGP over LAN interface cannot sit in the gateway's primary VPC.</li>
+      <li><b>The gateway is a router appliance.</b> It is registered with the NCC hub as a router appliance spoke. Google requires this before a Cloud Router can peer with it.</li>
+      <li><b>The Cloud Router is regional.</b> It has to be in the same region as the subnet that holds the gateway's LAN interface.</li>
+      <li><b>The session has two halves.</b> The Cloud Router peer is Google's half. The Aviatrix half is an external device connection of type BGP over LAN. Without it, the Cloud Router peer waits indefinitely.</li>
+    </ul>
+  </section>
+
+  <section id="setup">
+    <h2>The lab</h2>
+    <pre><code>                      NCC hub
+                         |
+        router appliance spokes, one per gateway
+             |                         |
+       Transit GW 1              Transit GW 2
+       (region A)                (region B)
+             |  LAN interface          |  LAN interface
+  +----------|-------------------------|-----------+
+  |     Cloud Router 1            Cloud Router 2   |
+  |        subnet A                  subnet B      |
+  |                                                |
+  |     test subnet (region A): traffic source VM  |
+  +--------- shared BGP over LAN VPC --------------+
+
+  Transit GW 1 -- Spoke GW 1 (CIDR X) -- test VM at X.10
+  Transit GW 2 -- Spoke GW 2 (CIDR X) -- test VM at X.10</code></pre>
+    <p>The two spoke VPCs use the same CIDR on purpose, with a test VM at the same address in each. Each VM answers HTTP requests with its own hostname, so the reply shows which path the traffic took. The shared VPC uses global dynamic routing.</p>
+    <h3>Build order</h3>
+    <ol>
+      <li>Create the shared VPC with one subnet per region, and the two gateway VPCs.</li>
+      <li>Deploy transit gateway 1, then transit gateway 2. The second one shows whether the controller allows a LAN VPC that is already in use.</li>
+      <li>Look up each gateway's VM instance and zone. The Cloud Router peers need them.</li>
+      <li>Create the NCC hub, the router appliance spokes, and the Cloud Routers with their interfaces and peers.</li>
+      <li>Create the Aviatrix external device connections. The sessions come up at this step.</li>
+      <li>Add the spoke VPCs, spoke gateways and test VMs.</li>
+    </ol>
+    <p>This is the Aviatrix half of one session:</p>
+    <pre><code>resource "aviatrix_transit_external_device_conn" "transit_1_bgp_lan" {
+  vpc_id          = local.transit_1_vpc_id
+  connection_name = "transit-1-bgp-lan"
+  gw_name         = aviatrix_transit_gateway.transit_1.gw_name
+  connection_type = "bgp"
+  tunnel_protocol = "LAN"
+
+  bgp_local_as_num  = var.transit_1_asn
+  bgp_remote_as_num = var.cloud_router_1_asn
+
+  local_lan_ip  = aviatrix_transit_gateway.transit_1.bgp_lan_ip_list[0]
+  remote_lan_ip = google_compute_router_interface.cr1.private_ip_address
+}</code></pre>
+  </section>
+
+  <section id="errors">
+    <h2>Errors I hit while building it</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Symptom</th><th role="columnheader">Cause</th><th role="columnheader">Fix</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Symptom">BGP peer is missing router appliance instance</td><td role="cell" data-label="Cause">A peer on a subnet interface, with no VPN tunnel or interconnect, is a router appliance session. The API wants the instance named.</td><td role="cell" data-label="Fix">Look up the gateway VM by name and zone, and pass its self link as <code>router_appliance_instance</code>.</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Interface does not have a redundant interface</td><td role="cell" data-label="Cause">Router appliance interfaces must be part of a redundant pair, even with one appliance.</td><td role="cell" data-label="Fix">Add a second interface on the same Cloud Router and reference it with <code>redundant_interface</code>.</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Redundant interface does not exist</td><td role="cell" data-label="Cause">The interfaces referred to each other by literal name, so Terraform created them in parallel.</td><td role="cell" data-label="Fix">Create the second interface first, and reference its <code>name</code> attribute from the other one, in one direction only.</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Router appliance needs to be included in an NCC spoke</td><td role="cell" data-label="Cause">A VPC spoke on the shared VPC does not register the gateway instance.</td><td role="cell" data-label="Fix">Create a router appliance spoke for each gateway instance, with its LAN IP. These spokes are regional, not global.</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom"><code>remote_lan_ip</code> and <code>local_lan_ip</code> can only be set with <code>tunnel_protocol</code> LAN</td><td role="cell" data-label="Cause">The connection resource assumes IPsec unless told otherwise.</td><td role="cell" data-label="Fix">Set <code>tunnel_protocol = "LAN"</code>.</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">The Cloud Router peer never comes up</td><td role="cell" data-label="Cause">Only Google's half of the session exists.</td><td role="cell" data-label="Fix">Add the Aviatrix external device connection for each gateway.</td></tr>
+      </tbody>
+    </table></div>
+    <p>The second interface in this lab only satisfies the API. It has no BGP peer. Google's guidance is for each appliance to peer with both interfaces of the pair, so a production design needs two sessions per gateway.</p>
+  </section>
+
+  <section id="reading">
+    <h2>Reading the routes</h2>
+    <p>Routes learned over BGP are dynamic, and <code>gcloud compute routes list</code> does not show them. Use the Routes page in the console, or ask each Cloud Router:</p>
+    <pre><code>gcloud compute routers get-status ROUTER_NAME \
+  --region=REGION --format="yaml(result.bestRoutes)"</code></pre>
+    <p>Two things look like faults but are not:</p>
+    <ul>
+      <li><code>nextHopOrigin: INCOMPLETE</code> is the BGP origin value for a prefix that was redistributed or manually advertised.</li>
+      <li>A route with a router appliance instance as next hop, and the spoke named, shows that the NCC registration worked.</li>
+    </ul>
+    <p>The shared VPC also had <code>0.0.0.0/0</code> routes named after each gateway, at priority 100, with the Cloud Router interface address as next hop. The console warns that this address does not match any instance. That fits an address that belongs to a Cloud Router and not a VM, but I have not confirmed that the warning is harmless (<em>to be validated</em>).</p>
+  </section>
+
+  <section id="evidence">
+    <h2>What I observed</h2>
+    <ul>
+      <li>Both transit gateways deployed with LAN interfaces in the same VPC, in different subnets. The controller did not reject the second one.</li>
+      <li>The BGP sessions came up.</li>
+      <li>The second region's Cloud Router learned the test prefix, with the gateway's AS number in the path. The console listed it as a dynamic route with the second gateway as next hop.</li>
+    </ul>
+    <p>Those checks used a manually advertised test prefix. I added the spoke VPCs and test VMs later, and have not validated them end to end.</p>
+  </section>
+
+  <section id="same-prefix">
+    <h2>The same prefix from two gateways</h2>
+    <p>My first assumption was that GCP would install two equal routes and split traffic across both gateways (ECMP). Google's documentation points to a different result when the gateways are in different regions.</p>
+    <p>With global dynamic routing, each region shares its best next hops with the other regions. In the default (legacy) best path mode, the receiving region adds an inter-region cost to the MED value of each route it receives. Google lists that cost as between 201 and 9999. The lowest MED wins.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Route to CIDR X, if both gateways send MED 100</th><th role="columnheader">Seen from region A</th><th role="columnheader">Seen from region B</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Route to CIDR X, if both gateways send MED 100">Through transit GW 1 (region A)</td><td role="cell" data-label="Seen from region A">100, preferred</td><td role="cell" data-label="Seen from region B">100 plus the inter-region cost</td></tr>
+        <tr role="row"><td role="cell" data-label="Route to CIDR X, if both gateways send MED 100">Through transit GW 2 (region B)</td><td role="cell" data-label="Seen from region A">100 plus the inter-region cost</td><td role="cell" data-label="Seen from region B">100, preferred</td></tr>
+      </tbody>
+    </table></div>
+    <p>So each region should use its own gateway and keep the other as a backup. For a design that wants symmetric routing per region, that is the useful outcome. Three things follow from it:</p>
+    <ul>
+      <li><b>One traffic source is not enough.</b> The lab has one source VM, in region A. If every reply comes from spoke 1, that only shows region A's view. The test needs a second source VM in region B.</li>
+      <li><b>AS path prepending will not steer this.</b> In legacy mode, AS path length is only compared within a single Cloud Router task, not between two Cloud Routers.</li>
+      <li><b>The Cloud Router's advertised route priority works in the other direction.</b> <code>advertised_route_priority</code> sets the MED that Google sends to the gateway. To change which gateway GCP picks, change the MED that the gateway sends, or stop one gateway from advertising the prefix.</li>
+    </ul>
+    <p>The standard best path mode compares AS path, origin and MED first, and uses inter-region cost as the last step by default. Regional dynamic routing is different again: each region only sees routes from its own Cloud Routers, so there is no cross-region backup.</p>
+  </section>
+
+  <section id="test">
+    <h2>The test plan</h2>
+    <p>From each source VM, open several separate connections to the shared address. A single long connection does not show how flows are spread.</p>
+    <pre><code>for i in $(seq 1 20); do
+  curl -s --max-time 2 http://TEST_VM_IP; echo
+done</code></pre>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Case</th><th role="columnheader">Check</th><th role="columnheader">Pass condition</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Case">1. Shared LAN VPC accepted</td><td role="cell" data-label="Check">Apply the second transit gateway</td><td role="cell" data-label="Pass condition">Both gateways have a LAN IP in their own regional subnet. <b>Passed.</b></td></tr>
+        <tr role="row"><td role="cell" data-label="Case">2. Sessions up</td><td role="cell" data-label="Check">Cloud Router peer status and Aviatrix connection status</td><td role="cell" data-label="Pass condition">Both peers are established on both sides. <b>Passed.</b></td></tr>
+        <tr role="row"><td role="cell" data-label="Case">3. Prefix learned</td><td role="cell" data-label="Check"><code>bestRoutes</code> on each Cloud Router</td><td role="cell" data-label="Pass condition">The prefix appears on both routers. <b>Confirmed on region B only.</b></td></tr>
+        <tr role="row"><td role="cell" data-label="Case">4. Overlapping spokes attach</td><td role="cell" data-label="Check">Apply the two spoke gateways with the same CIDR</td><td role="cell" data-label="Pass condition">Both attach, or the controller returns a clear overlap error</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">5. Path per region</td><td role="cell" data-label="Check">20 connections from a source VM in each region</td><td role="cell" data-label="Pass condition">Each region gets replies from its own spoke. Mixed replies mean traffic is being split.</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">6. Forced path</td><td role="cell" data-label="Check">Raise the MED from one gateway by more than the inter-region cost, or stop it advertising, then repeat case 5</td><td role="cell" data-label="Pass condition">Both regions get replies from the other spoke</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">7. Failover</td><td role="cell" data-label="Check">Stop one transit gateway and repeat case 5</td><td role="cell" data-label="Pass condition">Traffic moves to the other spoke with no manual change</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>That Aviatrix supports this layout. The lab shows that it deploys and peers, which is not a support statement (<em>to be validated</em>).</li>
+      <li>That the controller accepts two spokes with the same CIDR on two unpeered transit gateways. If it does not, case 4 is the answer and the traffic test needs different addressing (<em>to be validated</em>).</li>
+      <li>Path selection and failover with live traffic, cases 5 to 7 (<em>to be validated</em>).</li>
+      <li>Which MED value the transit gateways send, and how to change it (<em>to be validated</em>).</li>
+      <li>Route learning on the first region's Cloud Router (<em>to be validated</em>).</li>
+      <li>Which component creates the gateway-named default routes in the shared VPC (<em>to be validated</em>).</li>
+      <li>Reachability from on-premises. The lab has no on-premises side.</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/router/concepts/learned-routes">Learned routes and best path selection (Cloud Router)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/router/how-to/updating-priority">Base route priority and region-to-region costs (Cloud Router)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/ra-overview">Router appliance overview (Network Connectivity Center)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v8.0/network/external-connection-create-bgp-over-lan.html">BGP over LAN connection (Aviatrix)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all BGP over LAN notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

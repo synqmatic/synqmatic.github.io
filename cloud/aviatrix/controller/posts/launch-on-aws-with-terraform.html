@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The AWS pieces an Aviatrix Controller needs, built with plain Terraform resources: network, two IAM roles, security group and instance, plus what to fix before you use the configuration.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>Launching an Aviatrix Controller on AWS with Terraform | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">Aviatrix</a> / <a href="../index.html">Controller</a> / Launching an Aviatrix Controller on AWS with Terraform</p>
+  <h1>An Aviatrix Controller on AWS is a small Terraform build, and the image and first-boot data need the most care.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>Cloud / Aviatrix</dd></div>
+    <div><dt>Topic</dt><dd>Aviatrix / Controller</dd></div>
+    <div><dt>Reading time</dt><dd>5 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: writing the Terraform for an Aviatrix Controller in AWS with plain resources, with no published module.</li>
+      <li>What I found: the network and instance are simple. The parts that need care are the two IAM roles, the image lookup and the first-boot data.</li>
+      <li>What I would do next: run <code>terraform validate</code> and <code>terraform plan</code>. I have not run or deployed this configuration yet.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>Why build it by hand</h2>
+    <p>Writing each resource yourself shows what the controller depends on. That suits a lab or a learning exercise.</p>
+    <p>For anything you plan to keep, use the maintained <code>aws-controlplane</code> module. It also sets up the controller after launch, onboards the AWS account and deploys CoPilot. I compared my configuration with its source, and the differences are listed below.</p>
+  </section>
+
+  <section id="resources">
+    <h2>What the configuration creates</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">File</th><th role="columnheader">What it creates</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="File"><code>ami.tf</code></td><td role="cell" data-label="What it creates">A lookup for the newest controller image that matches a name pattern</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><code>network.tf</code></td><td role="cell" data-label="What it creates">VPC, internet gateway, one public subnet, and a route table with a default route</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><code>security.tf</code></td><td role="cell" data-label="What it creates">A security group that allows inbound HTTPS (443) only</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><code>iam.tf</code></td><td role="cell" data-label="What it creates">The roles <code>aviatrix-role-ec2</code> and <code>aviatrix-role-app</code>, their policies, and the instance profile</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><code>keypair.tf</code></td><td role="cell" data-label="What it creates">An SSH key pair, with the private key written to a local file</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><span style="white-space:nowrap"><code>controller.tf</code></span></td><td role="cell" data-label="What it creates">The controller instance, an Elastic IP, and the association between them</td></tr>
+        <tr role="row"><td role="cell" data-label="File"><code>outputs.tf</code></td><td role="cell" data-label="What it creates">Public and private IP, instance ID, network IDs, role ARNs and the key file path</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Before you start</h3>
+    <ul>
+      <li>Subscribe to the Aviatrix Controller image in AWS Marketplace and accept its terms, in the account you will deploy to. This configuration does not do that for you, and the launch fails without it.</li>
+      <li>Have AWS credentials that can create VPC resources, EC2 instances, IAM roles and Elastic IPs.</li>
+      <li>Install Terraform 1.5 or later.</li>
+    </ul>
+  </section>
+
+  <section id="iam">
+    <h2>The two IAM roles</h2>
+    <p>The controller uses one role to assume another.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Role</th><th role="columnheader">Attached to</th><th role="columnheader">What it does</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Role"><span style="white-space:nowrap"><code>aviatrix-role-ec2</code></span></td><td role="cell" data-label="Attached to">The controller instance, through an instance profile</td><td role="cell" data-label="What it does">Assumes the app role</td></tr>
+        <tr role="row"><td role="cell" data-label="Role"><span style="white-space:nowrap"><code>aviatrix-role-app</code></span></td><td role="cell" data-label="Attached to">Nothing. It is assumed.</td><td role="cell" data-label="What it does">Calls AWS APIs to launch gateways, program routes and manage security groups</td></tr>
+      </tbody>
+    </table></div>
+    <pre><code>data "aws_iam_policy_document" "assume_app_role" {
+  statement {
+    effect    = "Allow"
+    actions   = ["sts:AssumeRole"]
+    resources = [aws_iam_role.aviatrix_role_app.arn]
+  }
+}</code></pre>
+    <p>Keep the default role names unless you have a reason to change them, because AWS accounts that you onboard later need matching names.</p>
+    <p>My app policy is a subset of what Aviatrix publishes. It covers EC2, load balancing, S3 for backups, SQS, SNS, CloudWatch alarms, Route 53, CloudTrail and some read-only IAM actions. It also uses wildcards such as <code>ec2:*</code>. Replace it with the published policy, and narrow that where you can, before production use.</p>
+  </section>
+
+  <section id="design">
+    <h2>Other design choices</h2>
+    <ul>
+      <li><b>Route table.</b> The table with the default route has to be associated with the subnet. Without that, the subnet uses the VPC's main route table and has no path to the internet.</li>
+      <li><b>Inbound access.</b> Port 443 carries the web interface, the API and gateway traffic to the controller. The allowed range defaults to the whole internet, so restrict it. Include the public IPs of your gateways as well as your own, or the gateways lose contact with the controller.</li>
+      <li><b>Image owner.</b> The lookup filters on owner as well as name. Anyone can publish a public image with a similar name, so a name match alone is not safe.</li>
+      <li><b>Storage.</b> The root volume is 64 GB, <code>gp3</code> and encrypted.</li>
+      <li><b>Termination protection.</b> It is on by default, which is a sensible guard for a controller.</li>
+    </ul>
+  </section>
+
+  <section id="fix">
+    <h2>What to fix before the first apply</h2>
+    <p>These came from comparing my configuration with the maintained module.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Area</th><th role="columnheader">My configuration</th><th role="columnheader">What to do</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Area"><span style="white-space:nowrap">First-boot data</span></td><td role="cell" data-label="My configuration">Uses key names I guessed, and passes an admin email</td><td role="cell" data-label="What to do">Use the keys below. The module does not pass an admin email at boot. It has a separate initialization step after launch.</td></tr>
+        <tr role="row"><td role="cell" data-label="Area"><span style="white-space:nowrap">Image generation</span></td><td role="cell" data-label="My configuration">Always looks for <code>avx-controller-g4*</code></td><td role="cell" data-label="What to do">The module uses g4 images for controller versions below 10, and g5 for version 10 and later, including <code>latest</code>. Match the image to the version.</td></tr>
+        <tr role="row"><td role="cell" data-label="Area">New images</td><td role="cell" data-label="My configuration">Always takes the newest match</td><td role="cell" data-label="What to do">A newer image makes Terraform plan to <em>replace</em> the controller. Pin the image ID, or ignore changes to it as the module does.</td></tr>
+        <tr role="row"><td role="cell" data-label="Area">Instance role</td><td role="cell" data-label="My configuration">Can only assume the app role</td><td role="cell" data-label="What to do">The module also allows <code>aws-marketplace:MeterUsage</code> and <code>s3:GetBucketLocation</code>.</td></tr>
+        <tr role="row"><td role="cell" data-label="Area">SSH key</td><td role="cell" data-label="My configuration">Generated by Terraform</td><td role="cell" data-label="What to do">The private key is also stored unencrypted in the Terraform state. Port 22 is closed, so the key has no use here. Remove it, or supply an existing key pair.</td></tr>
+      </tbody>
+    </table></div>
+    <p>The module's first-boot data looks like this:</p>
+    <pre><code>#cloud-config
+avx-controller:
+  avx-controller-version: ${controller_version}
+  environment: ${environment}</code></pre>
+    <p>And this stops an image update from replacing a running controller:</p>
+    <pre><code>resource "aws_instance" "controller" {
+  # ...
+  lifecycle {
+    ignore_changes = [ami, user_data]
+  }
+}</code></pre>
+  </section>
+
+  <section id="deploy">
+    <h2>Deploying</h2>
+    <ol>
+      <li>Copy the example variables file. Set the controller version and the allowed source ranges.</li>
+      <li>Run <code>terraform init</code>, <code>terraform validate</code> and <code>terraform plan</code>. Check which image the plan picked.</li>
+      <li>Run <code>terraform apply</code>, and read the public and private IPs from the outputs.</li>
+      <li>Browse to the public IP over HTTPS and sign in as <code>admin</code>. The first password is the controller's private IP. Change it immediately.</li>
+      <li>Onboard the AWS account with the two role ARNs from the outputs.</li>
+    </ol>
+    <h3>Cleanup</h3>
+    <p>Turn termination protection off and apply that change first. Otherwise <code>terraform destroy</code> fails on the instance.</p>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>That the configuration passes <code>terraform validate</code> and <code>terraform plan</code> (<em>to be validated</em>).</li>
+      <li>That the image lookup works with <code>aws-marketplace</code> as the owner. If it returns nothing, check the publishing account with Aviatrix (<em>to be validated</em>).</li>
+      <li>That the version in the first-boot data takes effect on the first boot (<em>to be validated</em>).</li>
+      <li>That the app policy is enough for the features you plan to use (<em>to be validated</em>).</li>
+    </ul>
+    <p>High availability, CoPilot, post-launch setup and roles for more AWS accounts are out of scope here.</p>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://github.com/terraform-aviatrix-modules/terraform-aviatrix-aws-controlplane">aws-controlplane module (GitHub)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/latest/network/iam-policy-requirements-aws.html">IAM policy requirements for AWS (Aviatrix)</a></li>
+      <li><a href="https://docs.aviatrix.com/copilot/latest/accounts-and-users/iam-role.html">AWS IAM overview (Aviatrix)</a></li>
+      <li><a href="https://read.docs.aviatrix.com/HowTos/FAQ.html">Frequently asked questions, including first sign-in (Aviatrix)</a></li>
+      <li><a href="https://registry.terraform.io/providers/hashicorp/tls/latest/docs/resources/private_key">tls_private_key (Terraform Registry)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all Controller notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A lab design for BGP over LAN and BGP over IPsec between two Aviatrix spoke gateway pairs that share one Azure VNet but have different controllers, and why LAN subnet placement decides whether it works.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>BGP over LAN on Azure in a shared VNet | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">Aviatrix</a> / <a href="../index.html">BGP over LAN</a> / BGP over LAN on Azure in a shared VNet</p>
+  <h1>BGP over LAN between two Aviatrix gateway pairs in one Azure VNet depends on subnets that Terraform cannot choose.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>Cloud / Aviatrix</dd></div>
+    <div><dt>Topic</dt><dd>Aviatrix / BGP over LAN</dd></div>
+    <div><dt>Reading time</dt><dd>6 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a Terraform lab design with two Aviatrix spoke gateway pairs in one Azure VNet, each managed by its own controller, connected with BGP over LAN and BGP over IPsec.</li>
+      <li>What I found: the IPsec path rests on addresses that Terraform controls. The LAN path does not, because the controller picks the LAN subnets and the design needs both sides in the same ones.</li>
+      <li>What I would do next: apply both gateway projects and compare the LAN IPs before building any connection. I have no session results to report yet.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>BGP over LAN runs a BGP session between two devices over their LAN interfaces, with no IPsec or GRE tunnel. The usual Azure case is an Aviatrix gateway peering with a third-party appliance or Azure Route Server.</p>
+    <p>Here, both ends are Aviatrix spoke gateways. Two controllers cannot attach each other's gateways, so each one treats the other side as an external device.</p>
+    <p><b>Check support before you copy this.</b> Aviatrix's documentation for Azure describes the BGP over LAN peer as being in a different VNet from the gateway. For transit gateways it says plainly that the two cannot share a VNet. A shared VNet is what this lab sets out to test, so treat it as an experiment and not a reference design.</p>
+  </section>
+
+  <section id="topology">
+    <h2>The topology</h2>
+    <pre><code>+------------------- one Azure VNet --------------------+
+|                                                       |
+|  10.50.1.0/24                     10.50.2.0/24        |
+|  Controller A, ASN 65001          Controller B, 65011 |
+|                                                       |
+|  Spoke A primary + HA          Spoke B primary + HA   |
+|        |======= LAN 1 (BGP) =======|                  |
+|        |======= LAN 2 (BGP) =======|                  |
+|                                                       |
+|  Spoke A primary --- IPsec (BGP) --- Spoke B primary  |
++-------------------------------------------------------+</code></pre>
+    <ul>
+      <li>The VNet has two separate /24 address spaces, one for each controller.</li>
+      <li>Each side is a primary and an HA gateway, with High Performance Encryption (HPE, called Insane Mode in Terraform) and BGP turned on.</li>
+      <li>Each gateway has two BGP over LAN interfaces.</li>
+    </ul>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Test</th><th role="columnheader">Between</th><th role="columnheader">Runs over</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Test">BGP over LAN, one connection per LAN interface</td><td role="cell" data-label="Between">Primary and HA on both sides</td><td role="cell" data-label="Runs over">The LAN interfaces</td></tr>
+        <tr role="row"><td role="cell" data-label="Test">BGP over IPsec</td><td role="cell" data-label="Between">The two primary gateways</td><td role="cell" data-label="Runs over">Their primary (eth0) private IPs</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="terraform">
+    <h2>The Terraform layout</h2>
+    <p>The two controllers may need different versions of the Aviatrix provider. One Terraform project cannot pin two versions of the same provider, so the lab is three projects, each with its own state.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Project</th><th role="columnheader">What it creates</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Project"><code>network/</code></td><td role="cell" data-label="What it creates">The VNet with both address spaces, and no subnets. The gateways create their own through their controller.</td></tr>
+        <tr role="row"><td role="cell" data-label="Project"><span style="white-space:nowrap"><code>ctrl-a-gateway/</code></span></td><td role="cell" data-label="What it creates">Gateway pair A, and A's side of the connections</td></tr>
+        <tr role="row"><td role="cell" data-label="Project"><span style="white-space:nowrap"><code>ctrl-b-gateway/</code></span></td><td role="cell" data-label="What it creates">Gateway pair B, and B's side of the connections</td></tr>
+      </tbody>
+    </table></div>
+    <p>One resource manages both gateways of a pair, because setting <code>ha_subnet</code> adds the HA gateway:</p>
+    <pre><code>resource "aviatrix_spoke_gateway" "spoke_a" {
+  cloud_type   = 8 # Azure
+  account_name = var.account_name
+  gw_name      = var.gw_name
+  vpc_id       = var.vpc_id # vnet_name:resource_group:vnet_guid
+  vpc_reg      = var.region
+  gw_size      = "Standard_D3_v2"
+  subnet       = "10.50.1.0/26"
+  ha_subnet    = "10.50.1.64/26"
+  ha_gw_size   = "Standard_D3_v2"
+  insane_mode  = true
+
+  enable_bgp               = true
+  local_as_number          = "65001"
+  enable_bgp_over_lan      = true
+  bgp_lan_interfaces_count = 2
+}</code></pre>
+    <h3>Apply order</h3>
+    <ol>
+      <li>Apply <code>network/</code>, and copy the VNet ID into both gateway projects.</li>
+      <li>Create gateway pair A, then gateway pair B, without the connections.</li>
+      <li>Compare the LAN IPs from both sides, as described below.</li>
+      <li>Give each project the other side's outputs: the LAN IPs and the primary private IP.</li>
+      <li>Apply both projects again to create the connections.</li>
+    </ol>
+  </section>
+
+  <section id="connections">
+    <h2>The connections</h2>
+    <p>Both types use <code>aviatrix_spoke_external_device_conn</code>, and each controller needs its own copy.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Setting</th><th role="columnheader">BGP over LAN</th><th role="columnheader">BGP over IPsec</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Setting"><span style="white-space:nowrap"><code>tunnel_protocol</code></span></td><td role="cell" data-label="BGP over LAN"><code>LAN</code></td><td role="cell" data-label="BGP over IPsec"><code>IPsec</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Setting">Peer address</td><td role="cell" data-label="BGP over LAN"><code>remote_lan_ip</code>, plus <code>backup_remote_lan_ip</code> for the peer's HA gateway</td><td role="cell" data-label="BGP over IPsec"><code>remote_gateway_ip</code>, set to the peer primary's private IP</td></tr>
+        <tr role="row"><td role="cell" data-label="Setting"><span style="white-space:nowrap"><code>remote_vpc_name</code></span></td><td role="cell" data-label="BGP over LAN">Required on Azure</td><td role="cell" data-label="BGP over IPsec">Not used</td></tr>
+        <tr role="row"><td role="cell" data-label="Setting"><span style="white-space:nowrap"><code>direct_connect</code></span></td><td role="cell" data-label="BGP over LAN">Rejected by the provider</td><td role="cell" data-label="BGP over IPsec"><code>true</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Setting">Tunnel addresses</td><td role="cell" data-label="BGP over LAN">None</td><td role="cell" data-label="BGP over IPsec">A /30 inside the tunnel, or let the controller assign it</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li><b>Private network option.</b> The "private network" choice in the Aviatrix UI maps to <code>direct_connect</code>. With it on, BGP over IPsec runs over private IP addresses.</li>
+      <li><b>Private peer address.</b> The provider only checks that <code>remote_gateway_ip</code> is a valid IPv4 address, so a private one is accepted.</li>
+      <li><b>Remote VNet name.</b> The provider documentation gives the format as VNet name, resource group and <em>subscription ID</em>. The gateway's own <code>vpc_id</code> ends in the <em>VNet GUID</em>. My lab code passes the <code>vpc_id</code> value here, so check this first if the LAN connection fails to create (<em>to be validated</em>).</li>
+      <li><b>GRE is not an option.</b> The provider accepts <code>GRE</code> without checking the cloud type, but Aviatrix's documentation says GRE is not supported on Azure.</li>
+    </ul>
+    <h3>How many sessions to expect</h3>
+    <p>The ActiveMesh setting decides this. With an HA pair on both sides, ActiveMesh builds a full mesh of four tunnels. Without it there are two: primary to primary, and HA to HA.</p>
+    <ul>
+      <li>For BGP over IPsec, ActiveMesh is on by default. This lab defines only the peer's primary, so it does not get the four-tunnel mesh. Add the peer's HA gateway as the backup to test that.</li>
+      <li>For BGP over LAN on Azure, ActiveMesh is off by default. <code>enable_bgp_lan_activemesh</code> turns it on. Aviatrix's documentation says to use it only with Azure Route Server, so the lab leaves it off.</li>
+    </ul>
+  </section>
+
+  <section id="placement">
+    <h2>The part that can break it: LAN subnet placement</h2>
+    <p>On GCP, you tell Terraform which VPC and subnet each BGP over LAN interface uses. On Azure, there is only <code>bgp_lan_interfaces_count</code>. The controller chooses the subnets.</p>
+    <p>This design needs side A and side B to land in the same two LAN subnets. Each side starts in a different /24, and neither controller knows about the other. Nothing in the configuration makes them choose the same subnets.</p>
+    <p>So check it before you build the connections:</p>
+    <pre><code>terraform -chdir=ctrl-a-gateway output bgp_lan_ip_list
+terraform -chdir=ctrl-a-gateway output ha_bgp_lan_ip_list
+terraform -chdir=ctrl-b-gateway output bgp_lan_ip_list
+terraform -chdir=ctrl-b-gateway output ha_bgp_lan_ip_list</code></pre>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Result</th><th role="columnheader">What it means</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Result">Both sides are in the same LAN subnets</td><td role="cell" data-label="What it means">The LAN layout is what the lab intended. Build the connections and test the sessions.</td></tr>
+        <tr role="row"><td role="cell" data-label="Result">The sides are in different LAN subnets</td><td role="cell" data-label="What it means">The controllers placed them separately. That is a finding about how placement works across address spaces. Continue with the IPsec test.</td></tr>
+      </tbody>
+    </table></div>
+    <p>The IPsec connection avoids this problem. It uses each gateway's primary private IP, and you set those subnets with <code>subnet</code> and <code>ha_subnet</code>.</p>
+  </section>
+
+  <section id="quota">
+    <h2>Azure quota</h2>
+    <p>Four gateways with 4 vCPUs each need 16 vCPUs in the region, on top of what the subscription already uses. If the apply fails with <code>QuotaExceeded</code>, read which quota the error names. For this lab it was Total Regional vCPUs that needed raising, not the VM family quota. If the portal's quota page does not load, open the Quotas page directly and check that your account has a role that can request an increase.</p>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>Whether two controllers place LAN interfaces in the same subnets of a shared VNet (<em>to be validated</em>).</li>
+      <li>Whether Aviatrix supports BGP over LAN between spoke gateways in the same Azure VNet (<em>to be validated</em>).</li>
+      <li>Which <code>remote_vpc_name</code> format the controller accepts for this case (<em>to be validated</em>).</li>
+      <li>Whether the HA gateway's LAN sessions come up without extra configuration (<em>to be validated</em>).</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.aviatrix.com/documentation/v8.0/network/external-connection-create-bgp-over-lan.html">BGP over LAN connection (Aviatrix)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v8.0/network/external-connection-settings.html">External connection settings, including ActiveMesh (Aviatrix)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v7.2/network/spoke-gateway-settings.html">Spoke gateway settings (Aviatrix)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v7.2/network/transit-externaldevice-azure-bgpolan.html">Transit BGP over LAN in Azure (Aviatrix)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v8.0/network/transit-externaldevice-usecase.html">Transit gateway to external devices (Aviatrix)</a></li>
+      <li><a href="https://registry.terraform.io/providers/AviatrixSystems/aviatrix/latest/docs/resources/aviatrix_spoke_external_device_conn">aviatrix_spoke_external_device_conn (Terraform Registry)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all BGP over LAN notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

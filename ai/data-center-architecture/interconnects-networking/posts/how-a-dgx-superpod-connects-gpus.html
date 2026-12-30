@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How NVIDIA builds a GPU cluster from trays, racks and scalable units, what each of its four networks carries, and why the heaviest traffic stays inside a rack.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>How a DGX SuperPOD connects thousands of GPUs | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">AI</a> / <a href="../../index.html">AI Data Center Architecture</a> / <a href="../index.html">Interconnects and Networking</a> / How a DGX SuperPOD connects thousands of GPUs</p>
+  <h1>In a GPU cluster, the network decides where the work goes.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>AI / AI Data Center Architecture / Interconnects and Networking</dd></div>
+    <div><dt>Topic</dt><dd>GPU clusters</dd></div>
+    <div><dt>Reading time</dt><dd>5 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: reading NVIDIA's reference design for a DGX SuperPOD, to see how thousands of GPUs work on one training job.</li>
+      <li>What I found: a GPU can reach the others in its rack about nine times faster than it can reach GPUs in another rack. So the heaviest traffic is kept inside a rack.</li>
+      <li>What I would do next: find out how training software decides which work stays in a rack.</li>
+    </ul>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>My note on <a href="../../gpu-architecture/posts/how-data-flows-through-a-gpu-server.html">how data flows through a GPU server</a> stopped at one server, and left open how GPUs in different servers share data. This one picks that up.</p>
+    <p>A DGX SuperPOD is NVIDIA's blueprint for a large AI cluster. It is built from repeating blocks, so you can follow it one level at a time. I used the version based on Vera Rubin NVL72 racks. This is desk research, and the speeds are published peak figures.</p>
+  </section>
+
+  <section id="scale">
+    <h2>From a tray to a cluster</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Level</th><th role="columnheader">What it contains</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Level">Compute tray</td><td role="cell" data-label="What it contains">4 Rubin GPUs and 2 Vera CPUs</td></tr>
+        <tr role="row"><td role="cell" data-label="Level">Rack (NVL72)</td><td role="cell" data-label="What it contains">18 compute trays and 9 NVLink switch trays: 72 GPUs</td></tr>
+        <tr role="row"><td role="cell" data-label="Level">Scalable unit</td><td role="cell" data-label="What it contains">8 racks: 576 GPUs, about 2 MW</td></tr>
+        <tr role="row"><td role="cell" data-label="Level">Largest design described</td><td role="cell" data-label="What it contains">128 racks: 9,216 GPUs</td></tr>
+      </tbody>
+    </table></div>
+    <p>The repeating block is the scalable unit. To grow the cluster, you add more of them.</p>
+  </section>
+
+  <section id="networks">
+    <h2>Four separate networks</h2>
+    <figure class="alloc" style="margin-top:0">
+      <svg viewBox="0 0 420 350" width="100%" style="max-width:520px;display:block;font:500 13px var(--f-display)" role="img" aria-labelledby="pod-title pod-desc">
+        <title id="pod-title">How two racks connect in a DGX SuperPOD</title>
+        <desc id="pod-desc">Inside each rack, NVLink joins the GPUs. InfiniBand joins the racks to each other. Ethernet joins the racks to shared storage and management.</desc>
+        <g fill="var(--agent-bg)" stroke="var(--agent)"><rect x="10" y="10" width="400" height="40"/></g>
+        <g fill="var(--surface)" stroke="var(--muted)"><rect x="10" y="85" width="185" height="110"/><rect x="225" y="85" width="185" height="110"/><rect x="10" y="230" width="400" height="40"/><rect x="110" y="300" width="200" height="40"/></g>
+        <g fill="var(--agent-bg)" stroke="var(--agent)"><rect x="25" y="120" width="45" height="32"/><rect x="80" y="120" width="45" height="32"/><rect x="135" y="120" width="45" height="32"/><rect x="240" y="120" width="45" height="32"/><rect x="295" y="120" width="45" height="32"/><rect x="350" y="120" width="45" height="32"/></g>
+        <g stroke="var(--agent)" stroke-width="3"><path d="M25 164H180M240 164H395"/></g>
+        <g stroke="var(--fg)" stroke-width="1.5" fill="none">
+          <path d="M102 52V83M98 58l4-6 4 6M98 77l4 6 4-6"/><path d="M317 52V83M313 58l4-6 4 6M313 77l4 6 4-6"/>
+          <path d="M102 197V228M98 203l4-6 4 6M98 222l4 6 4-6"/><path d="M317 197V228M313 203l4-6 4 6M313 222l4 6 4-6"/>
+          <path d="M210 272V298M206 278l4-6 4 6M206 292l4 6 4-6"/>
+        </g>
+        <g fill="var(--agent-ink)" text-anchor="middle"><text x="210" y="35">InfiniBand: between racks</text><text x="47" y="141">GPU</text><text x="102" y="141">GPU</text><text x="157" y="141">GPU</text><text x="262" y="141">GPU</text><text x="317" y="141">GPU</text><text x="372" y="141">GPU</text></g>
+        <g fill="var(--fg)" text-anchor="middle"><text x="102" y="108">Rack, 72 GPUs</text><text x="317" y="108">Rack, 72 GPUs</text><text x="102" y="184">NVLink</text><text x="317" y="184">NVLink</text><text x="210" y="255">Ethernet: storage and management</text><text x="210" y="325">Shared storage</text></g>
+      </svg>
+      <figcaption>Simplified to two racks and three GPUs in each. The out-of-band management network is not shown.</figcaption>
+    </figure>
+    <div style="margin-top:24px"></div>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Network</th><th role="columnheader">Hardware</th><th role="columnheader">What it carries</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Network">NVLink</td><td role="cell" data-label="Hardware">9 switch trays in each rack</td><td role="cell" data-label="What it carries">GPU traffic inside a rack</td></tr>
+        <tr role="row"><td role="cell" data-label="Network">Compute fabric</td><td role="cell" data-label="Hardware">Quantum-X800 InfiniBand</td><td role="cell" data-label="What it carries">GPU traffic between racks</td></tr>
+        <tr role="row"><td role="cell" data-label="Network">Storage and in-band management</td><td role="cell" data-label="Hardware">Spectrum-4 Ethernet</td><td role="cell" data-label="What it carries">Training data, checkpoints, job control and user access</td></tr>
+        <tr role="row"><td role="cell" data-label="Network">Out-of-band management</td><td role="cell" data-label="Hardware">1 GbE switches</td><td role="cell" data-label="What it carries">Power, switch and hardware control</td></tr>
+      </tbody>
+    </table></div>
+    <p>The networks are separate so that one kind of traffic does not slow another. A large checkpoint going to storage does not compete with GPUs exchanging results.</p>
+    <h3>RDMA</h3>
+    <p>RDMA stands for Remote Direct Memory Access. It lets a network card move data straight between the memory of two machines, without the CPUs handling each transfer. For GPUs, that means from one GPU's memory to another's. InfiniBand has it built in. RoCEv2 does the same over Ethernet, and the storage network here uses it.</p>
+  </section>
+
+  <section id="gap">
+    <h2>The gap that shapes the design</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Link</th><th role="columnheader">Speed per GPU, each way</th><th role="columnheader">Reaches</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Link">NVLink</td><td role="cell" data-label="Speed per GPU, each way">1.8 TB/s</td><td role="cell" data-label="Reaches">The other 71 GPUs in the rack</td></tr>
+        <tr role="row"><td role="cell" data-label="Link">InfiniBand</td><td role="cell" data-label="Speed per GPU, each way">0.2 TB/s</td><td role="cell" data-label="Reaches">GPUs in every other rack</td></tr>
+      </tbody>
+    </table></div>
+    <p>NVIDIA quotes NVLink at 3.6 TB/s per GPU, which counts both directions. InfiniBand is quoted at 1.6 Tb/s per GPU, in bits. Converted to the same units, NVLink is about nine times faster.</p>
+    <p>Two things follow:</p>
+    <ul>
+      <li><b>The chattiest work stays in the rack.</b> Splitting a single layer of a model across GPUs needs constant exchange, so those GPUs should share NVLink.</li>
+      <li><b>The InfiniBand network is rail-optimized.</b> GPUs in the same position in each tray connect to the same set of switches. That keeps the path between them short.</li>
+    </ul>
+  </section>
+
+  <section id="flow">
+    <h2>One training job, step by step</h2>
+    <ol>
+      <li><b>Schedule.</b> Someone submits a job, and Slurm or Run:ai assigns the GPUs.</li>
+      <li><b>Load.</b> Text that is already split into tokens comes from shared storage over Ethernet. The CPU builds batches and sends them to GPU memory.</li>
+      <li><b>Compute.</b> Each GPU works on its share and produces gradients, the corrections to the weights.</li>
+      <li><b>Sync.</b> The GPUs exchange results, over NVLink inside a rack and InfiniBand between racks.</li>
+      <li><b>Update.</b> Each GPU adjusts its weights. Steps 2 to 5 repeat, often for weeks.</li>
+      <li><b>Checkpoint.</b> From time to time, the state of the training is saved to shared storage.</li>
+    </ol>
+    <p>These are the parts that do the work:</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Role in training</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Part">GPU and GPU memory</td><td role="cell" data-label="Role in training">Run the math, and hold the weights, gradients and current batch</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">CPU and system RAM</td><td role="cell" data-label="Role in training">Load data, build batches and run the training program</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">Local NVMe</td><td role="cell" data-label="Role in training">Four 7.68 TB drives per tray, useful for caching data</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">ConnectX-9 network cards</td><td role="cell" data-label="Role in training">Connect the GPUs to InfiniBand</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">BlueField-4 DPU</td><td role="cell" data-label="Role in training">Connects the tray to storage and management over Ethernet</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">Shared storage</td><td role="cell" data-label="Role in training">A parallel file system for training data and checkpoints</td></tr>
+        <tr role="row"><td role="cell" data-label="Part">Management nodes</td><td role="cell" data-label="Role in training">Run the cluster, with Slurm or Run:ai to schedule jobs</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="checkpoints">
+    <h2>Why storage write speed matters</h2>
+    <p>Storage has to supply the training data, but for text the harder part is writing checkpoints. They can reach terabytes, and NVIDIA notes that training stops while one is written. Its standard guidance for one scalable unit is 90 GB/s of reads and 45 GB/s of writes.</p>
+    <p>As an example, take a 10 TB checkpoint. At 45 GB/s it takes about 3.7 minutes, with 576 GPUs waiting. At NVIDIA's enhanced level of 140 GB/s, it takes just over a minute.</p>
+  </section>
+
+  <section id="wrong">
+    <h2>What this leaves out</h2>
+    <ul>
+      <li>Real speeds are lower than the peak figures, and I have not measured any.</li>
+      <li>NVIDIA's document gives two maximum sizes. The headline is 128 racks, but its network tables go up to 18 scalable units, which is 144 racks.</li>
+      <li>Other versions are built differently. With DGX B200, a scalable unit is 32 servers of eight GPUs, so NVLink reaches only eight GPUs at a time.</li>
+      <li>Some training software saves checkpoints in the background, which shortens the pause.</li>
+      <li>This is one vendor's design. Other clusters use Ethernet between racks instead of InfiniBand.</li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <h2>Open questions</h2>
+    <ul>
+      <li>How does training software decide what stays inside a rack?</li>
+      <li>How much of a training step is spent waiting on the network?</li>
+      <li>When is Ethernet with RoCEv2 a good replacement for InfiniBand between racks?</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.nvidia.com/dgx-superpod-reference-architecture-with-dgx-vera-rubin-nvl72.pdf">DGX SuperPOD reference architecture, Vera Rubin NVL72 (NVIDIA, PDF)</a></li>
+      <li><a href="https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/">Vera Rubin NVL72 (NVIDIA)</a></li>
+      <li><a href="https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/network-fabrics.html">DGX SuperPOD network fabrics, GB200 (NVIDIA)</a></li>
+      <li><a href="https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-b200/latest/storage-architecture.html">DGX SuperPOD storage architecture, B200 (NVIDIA)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all Interconnects and Networking notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="What a GPU receives, the math it does and what it returns, with a small worked example, and why the number format decides how much memory a model needs.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>What goes into a GPU and what comes out | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">AI</a> / <a href="../../index.html">AI Data Center Architecture</a> / <a href="../index.html">GPU Architecture</a> / What goes into a GPU and what comes out</p>
+  <h1>A GPU only ever sees grids of numbers.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>AI / AI Data Center Architecture / GPU Architecture</dd></div>
+    <div><dt>Topic</dt><dd>Inputs and outputs</dd></div>
+    <div><dt>Reading time</dt><dd>4 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: following what a GPU receives, what it does with it, and what it hands back.</li>
+      <li>What I found: it takes in grids of numbers, does the same simple math on huge amounts of them at once, and puts out more grids of numbers. Software does all the converting to and from words.</li>
+      <li>Why it matters: the format of those numbers decides how much memory a model needs. The same model can take 140 GB or 70 GB.</li>
+    </ul>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>My <a href="how-data-flows-through-a-gpu-server.html">last note on GPUs</a> covered the path data takes through a server. It treated the GPU as a box that "does the math". This one looks inside that step: which data, which math, and what comes out.</p>
+    <p>This is desk research, using language models as the main example.</p>
+  </section>
+
+  <section id="input">
+    <h2>What goes in</h2>
+    <p>The CPU sends the GPU two things:</p>
+    <ul>
+      <li><b>Data.</b> Arrays of numbers called tensors. A tensor can be a list, a table (a matrix) or a stack of tables. For a language model, these are the model's weights and the prompt, written as token IDs.</li>
+      <li><b>Instructions.</b> Small programs called kernels, such as "multiply these two matrices". On NVIDIA GPUs they are usually launched through CUDA, NVIDIA's software platform.</li>
+    </ul>
+    <p>The GPU never sees words, images or files as such.</p>
+  </section>
+
+  <section id="formats">
+    <h2>The number format decides the memory</h2>
+    <p>Each number is stored in a fixed number of bytes. Smaller formats are less precise, but they take less memory and run faster.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Format</th><th role="columnheader">Size per number</th><th role="columnheader">Where it is used</th><th role="columnheader">70 billion weights take</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Format">FP32</td><td role="cell" data-label="Size per number">4 bytes</td><td role="cell" data-label="Where it is used">Steps that need high precision</td><td role="cell" data-label="70 billion weights take">280 GB</td></tr>
+        <tr role="row"><td role="cell" data-label="Format">BF16 or FP16</td><td role="cell" data-label="Size per number">2 bytes</td><td role="cell" data-label="Where it is used">Training, and running models</td><td role="cell" data-label="70 billion weights take">140 GB</td></tr>
+        <tr role="row"><td role="cell" data-label="Format">FP8 or INT8</td><td role="cell" data-label="Size per number">1 byte</td><td role="cell" data-label="Where it is used">Running models, and some training</td><td role="cell" data-label="70 billion weights take">70 GB</td></tr>
+        <tr role="row"><td role="cell" data-label="Format">FP4</td><td role="cell" data-label="Size per number">Half a byte</td><td role="cell" data-label="Where it is used">Running models on newer GPUs</td><td role="cell" data-label="70 billion weights take">35 GB, plus a small overhead</td></tr>
+      </tbody>
+    </table></div>
+    <p>The last column is only multiplication: 70 billion weights times the size of each one. It shows why the format matters. An NVIDIA H100 SXM has 80 GB of memory. At 2 bytes per weight, this model needs at least two of them. At 1 byte, the weights fit on one, with little room left for anything else.</p>
+    <p>Not every GPU supports every format. The H100 added FP8, and NVIDIA's Blackwell generation added FP4.</p>
+  </section>
+
+  <section id="operation">
+    <h2>What the GPU does</h2>
+    <p>Most of the work is matrix multiplication, and that is only multiplying and adding. A small example:</p>
+    <pre><code>| 1  2 |     | 5  6 |     | 1x5 + 2x7   1x6 + 2x8 |     | 19  22 |
+| 3  4 |  x  | 7  8 |  =  | 3x5 + 4x7   3x6 + 4x8 |  =  | 43  50 |</code></pre>
+    <p>Each of the four results can be worked out without knowing the other three, so four workers could do one each at the same time. A GPU has thousands of cores and uses them in this way.</p>
+    <p>The count grows quickly. This example takes 8 multiplications. Two matrices of 4,096 by 4,096 take about 69 billion.</p>
+  </section>
+
+  <section id="output">
+    <h2>What comes out</h2>
+    <p>The output is also tensors, written to GPU memory. The numbers mean different things for different jobs:</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Job</th><th role="columnheader">What the output numbers mean</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Job">Running a language model</td><td role="cell" data-label="What the output numbers mean">One score for every token in the vocabulary</td></tr>
+        <tr role="row"><td role="cell" data-label="Job">Training</td><td role="cell" data-label="What the output numbers mean">Gradients, which say how to adjust each weight</td></tr>
+        <tr role="row"><td role="cell" data-label="Job">Graphics</td><td role="cell" data-label="What the output numbers mean">A color value for each pixel</td></tr>
+      </tbody>
+    </table></div>
+    <p>For a language model, the scores become probabilities, and one token is picked. The CPU then turns that token's ID back into text.</p>
+  </section>
+
+  <section id="example">
+    <h2>One example, end to end</h2>
+    <p>Take the prompt "The sky is".</p>
+    <figure class="alloc" style="margin-top:20px">
+      <svg viewBox="0 0 420 330" width="100%" style="max-width:520px;display:block;font:500 13px var(--f-display)" role="img" aria-labelledby="ex-title ex-desc">
+        <title id="ex-title">From a prompt to the next word</title>
+        <desc id="ex-desc">On the CPU side, the text The sky is becomes token IDs. On the GPU side, the IDs become vectors, the vectors are multiplied by the weights, and the result is a score for every token. The highest score is blue, which is added to the prompt, and the process repeats.</desc>
+        <g fill="var(--surface)" stroke="var(--muted)">
+          <rect x="10" y="40" width="160" height="50"/><rect x="10" y="130" width="160" height="50"/><rect x="10" y="265" width="160" height="50"/>
+        </g>
+        <g fill="var(--agent-bg)" stroke="var(--agent)">
+          <rect x="250" y="40" width="160" height="50"/><rect x="250" y="130" width="160" height="50"/><rect x="250" y="265" width="160" height="50"/>
+        </g>
+        <g stroke="var(--fg)" stroke-width="1.5" fill="none">
+          <path d="M90 90V128M86 122l4 6 4-6"/>
+          <path d="M170 155H210V65H248M242 61l6 4-6 4"/>
+          <path d="M330 90V128M326 122l4 6 4-6"/>
+          <path d="M330 180V263M326 257l4 6 4-6"/>
+          <path d="M250 290H172M178 286l-6 4 6 4"/>
+          <path d="M90 265V182M86 188l4-6 4 6" stroke-dasharray="4 4"/>
+        </g>
+        <g fill="var(--muted)" text-anchor="middle"><text x="90" y="24">CPU side</text><text x="330" y="24">GPU side</text></g>
+        <g fill="var(--muted)"><text x="100" y="220">repeat with</text><text x="100" y="237">the new token</text></g>
+        <g fill="var(--fg)" text-anchor="middle"><text x="90" y="70">"The sky is"</text><text x="90" y="160">464, 6766, 318</text><text x="90" y="295">"blue"</text></g>
+        <g fill="var(--agent-ink)" text-anchor="middle"><text x="330" y="70">A vector for each ID</text><text x="330" y="160">Multiply by weights</text><text x="330" y="295">Score every token</text></g>
+      </svg>
+      <figcaption>The token IDs are made up. Everything on the GPU side is numbers in, numbers out.</figcaption>
+    </figure>
+    <ol style="margin-top:24px">
+      <li>The CPU turns the text into token IDs.</li>
+      <li>The GPU looks up a long list of numbers, called a vector, for each ID.</li>
+      <li>It multiplies those vectors by the weights, layer after layer.</li>
+      <li>It produces a score for every possible next token. "blue" scores highest.</li>
+      <li>"blue" is added to the input, and the process repeats for the next token.</li>
+    </ol>
+  </section>
+
+  <section id="wrong">
+    <h2>What this leaves out</h2>
+    <ul>
+      <li>The memory figures cover the weights only. A running model also needs memory for the conversation so far, and training needs much more.</li>
+      <li>In practice the GPU keeps intermediate results from earlier tokens (the KV cache), so step 5 does not redo all the work.</li>
+      <li>The highest score is not always the one picked. Many settings choose at random among the likely tokens.</li>
+      <li>A smaller format can make a model less accurate. How much depends on the model and the method.</li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <h2>Open questions</h2>
+    <ul>
+      <li>How much accuracy does a model lose at FP8 and FP4, and on which tasks does it show?</li>
+      <li>How much memory does a long conversation need on top of the weights?</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100 GPU (NVIDIA)</a></li>
+      <li><a href="https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference">Introducing NVFP4 for low-precision inference (NVIDIA)</a></li>
+      <li><a href="https://docs.nvidia.com/deeplearning/transformer-engine-releases/release-2.17/user-guide/examples/fp8_primer.html">Using FP8 and FP4 with Transformer Engine (NVIDIA)</a></li>
+      <li><a href="https://developer.nvidia.com/blog/floating-point-8-an-introduction-to-efficient-lower-precision-ai-training">Floating-point 8: lower-precision AI training (NVIDIA)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all GPU Architecture notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

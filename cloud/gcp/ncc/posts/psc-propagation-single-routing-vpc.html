@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How one Private Service Connect endpoint can serve a whole Network Connectivity Center hub, why a BGP over LAN VPC per region blocks on-premises access, and what READY does not tell you.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>PSC propagation over NCC with one routing VPC | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">GCP</a> / <a href="../index.html">Network Connectivity Center</a> / PSC propagation over NCC with one routing VPC</p>
+  <h1>On-premises can only reach a propagated PSC endpoint if the NCC hub has one routing VPC that is also a VPC spoke.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>Cloud / GCP</dd></div>
+    <div><dt>Topic</dt><dd>GCP / NCC</dd></div>
+    <div><dt>Reading time</dt><dd>6 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a lab that makes one Private Service Connect (PSC) endpoint reachable from other networks on a Network Connectivity Center (NCC) hub, instead of copying it into each region.</li>
+      <li>What happened: the endpoint propagated and the test service answered. The lab had no on-premises network, so the last step is untested.</li>
+      <li>What decides it: on-premises access only works when the hub has exactly one routing VPC, and that VPC is also a VPC spoke. A design with one BGP over LAN VPC per region has two.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>PSC gives a service in one VPC (the producer) an internal IP address in another VPC (the consumer). That address is the endpoint. By default, only clients in the endpoint's own VPC can use it.</p>
+    <p>NCC can extend this. With PSC propagation turned on, other VPC spokes on the hub can reach the endpoint too, and under certain conditions so can on-premises networks.</p>
+    <p>Many Aviatrix designs on GCP have one BGP over LAN VPC per region. That blocks the on-premises part, so teams create a duplicate endpoint in each BGP over LAN VPC and maintain them by hand. This post is about removing the duplicates.</p>
+  </section>
+
+  <section id="constraint">
+    <h2>The rule: one routing VPC</h2>
+    <p>A routing VPC is not something you configure. A VPC becomes one when it holds a hybrid spoke: an Interconnect attachment, an HA VPN tunnel or a router appliance VM. Aviatrix transit gateways are router appliances, so the VPC with their BGP over LAN interfaces is a routing VPC.</p>
+    <p>For on-premises networks to reach a propagated endpoint, Google requires that:</p>
+    <ol>
+      <li>The hub has only one routing VPC, and it contains all of the hub's hybrid spokes.</li>
+      <li>That routing VPC is also attached to the hub as a VPC spoke.</li>
+    </ol>
+    <p>The second point is easy to miss. Propagated connections only go to VPC spokes, never to hybrid spokes. On-premises traffic gets to the endpoint through the routing VPC's own VPC spoke.</p>
+    <pre><code>Two routing VPCs: blocked
+
+  On-premises --- BGP over LAN VPC 1 (region A) ---+
+              \-- BGP over LAN VPC 2 (region B) ---+-- NCC hub
+                                                         |
+                                                   Workload VPC
+                                                   PSC endpoint
+
+One routing VPC: allowed
+
+  On-premises --- shared BGP over LAN VPC ------------ NCC hub
+                  (routing VPC and VPC spoke)            |
+                                                   Workload VPC
+                                                   PSC endpoint</code></pre>
+  </section>
+
+  <section id="design">
+    <h2>The design</h2>
+    <p>Put the BGP over LAN interfaces of both regional transit gateways in one shared VPC, with a subnet per region. Attach that VPC to the hub as a VPC spoke as well. One endpoint in a workload VPC then replaces the copies.</p>
+    <p>I tested the first half in a separate lab: two regional transit gateways did deploy and peer in one shared VPC. See <a href="../../../aviatrix/bgp-over-lan/posts/gcp-shared-vpc-two-regional-transits.html">BGP over LAN on GCP with a shared VPC</a>.</p>
+    <p>On-premises also needs a route to the endpoint's subnet. Hybrid spokes do not import hub subnets by default, so set <code>include_import_ranges</code> to <code>ALL_IPV4_RANGES</code> on the router appliance spokes, and check that the transit gateways learn the subnet (<em>to be validated</em>).</p>
+  </section>
+
+  <section id="setup">
+    <h2>The lab</h2>
+    <p>The lab adds to an existing hub and does not change it. It creates:</p>
+    <ul>
+      <li>A consumer VPC, attached to the hub as a VPC spoke.</li>
+      <li>A PSC endpoint in that VPC, with global access.</li>
+      <li>An optional producer: a small web server behind an internal load balancer, published through a service attachment. The producer VPC does not join the hub.</li>
+      <li>An optional test VM in the consumer VPC.</li>
+    </ul>
+    <pre><code>resource "google_compute_forwarding_rule" "psc_endpoint" {
+  name                    = "psc-propagation-test-endpoint"
+  region                  = var.region
+  network                 = google_compute_network.test_spoke_vpc.id
+  ip_address              = google_compute_address.psc_ip.id
+  load_balancing_scheme   = ""
+  target                  = local.target_service_attachment
+  allow_psc_global_access = true
+}</code></pre>
+    <p>Propagation is a setting on the hub, and you turn it on once:</p>
+    <pre><code>gcloud network-connectivity hubs update HUB_NAME --export-psc</code></pre>
+  </section>
+
+  <section id="verify">
+    <h2>Checking that it works</h2>
+    <pre><code># propagation status, one row per source and target spoke
+gcloud network-connectivity hubs query-status HUB_NAME
+
+# is the endpoint accepted by the producer?
+gcloud compute forwarding-rules describe ENDPOINT_NAME \
+  --region=REGION --format="get(pscConnectionStatus)"
+
+# the real test, from a client in another spoke
+curl -m 5 http://ENDPOINT_IP</code></pre>
+    <p><code>READY</code> means that the connection was propagated. It does not prove that traffic flows, so always finish with a real connection. Google's Connectivity Tests tool does not support propagated connections.</p>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Status</th><th role="columnheader">Meaning</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Status"><code>READY</code></td><td role="cell" data-label="Meaning">Propagation finished for that target spoke</td></tr>
+        <tr role="row"><td role="cell" data-label="Status"><code>PROPAGATING</code></td><td role="cell" data-label="Meaning">In progress. The first time can take up to 24 hours.</td></tr>
+        <tr role="row"><td role="cell" data-label="Status"><code>ERROR_PRODUCER_NAT_IP_SPACE_EXHAUSTED</code></td><td role="cell" data-label="Meaning">The producer's PSC NAT subnet has no free addresses</td></tr>
+        <tr role="row"><td role="cell" data-label="Status"><code>ERROR_PRODUCER_QUOTA_EXCEEDED</code></td><td role="cell" data-label="Meaning">The producer VPC reached its quota for consumer connections</td></tr>
+        <tr role="row"><td role="cell" data-label="Status"><code>ERROR_CONSUMER_QUOTA_EXCEEDED</code></td><td role="cell" data-label="Meaning">The consumer VPC reached its quota for propagated connections</td></tr>
+        <tr role="row"><td role="cell" data-label="Status"><code>ERROR_PRODUCER_PROPAGATED_CONNECTION_LIMIT_EXCEEDED</code></td><td role="cell" data-label="Meaning">The spoke or project is over the limit the producer set</td></tr>
+      </tbody>
+    </table></div>
+    <p>By default, clients have to be in the same region as the endpoint. Global access removes that limit. It does not change which spokes receive the connection.</p>
+  </section>
+
+  <section id="errors">
+    <h2>Errors I hit</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Symptom</th><th role="columnheader">Cause</th><th role="columnheader">Fix</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Symptom">Status is READY, but connections to the endpoint fail</td><td role="cell" data-label="Cause">The producer firewall only allowed health checks. Real traffic arrives from the PSC NAT subnet.</td><td role="cell" data-label="Fix">Allow the PSC NAT subnet range on the service port</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Status is READY, but a VM in another region cannot connect</td><td role="cell" data-label="Cause">Propagated connections are regional by default</td><td role="cell" data-label="Fix">Turn on global access for the endpoint</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Missing argument <code>enable_proxy_protocol</code></td><td role="cell" data-label="Cause">It has no default on the service attachment</td><td role="cell" data-label="Fix">Set it to <code>false</code> for a plain TCP backend</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Backend rejected with balancing mode UTILIZATION</td><td role="cell" data-label="Cause">Internal backend services need CONNECTION</td><td role="cell" data-label="Fix">Set <code>balancing_mode = "CONNECTION"</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Empty reply from the test web server</td><td role="cell" data-label="Cause">Not found. It was the stock Python <code>http.server</code>, started from a startup script.</td><td role="cell" data-label="Fix">I replaced it with a small script that returns a fixed message and runs as a systemd service</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">A changed startup script has no effect</td><td role="cell" data-label="Cause">It only runs at boot</td><td role="cell" data-label="Fix">Reset the VM, or make the change over SSH</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="limits">
+    <h2>Limits to know first</h2>
+    <ul>
+      <li>If you create, delete and recreate an endpoint quickly, the status can be wrong for about 15 minutes.</li>
+      <li>IPv6 propagated connections are not supported across VPC spokes.</li>
+      <li>Endpoints that use privately used public IP ranges are not propagated.</li>
+      <li>Endpoints for global Google APIs are not propagated.</li>
+      <li>Private NAT set to cover all subnet ranges breaks propagation for every subnet in that spoke. Use custom subnet ranges instead.</li>
+    </ul>
+  </section>
+
+  <section id="test">
+    <h2>The test plan</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Case</th><th role="columnheader">Check</th><th role="columnheader">Pass condition</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Case">1. One routing VPC</td><td role="cell" data-label="Check">List the hub spokes</td><td role="cell" data-label="Pass condition">All hybrid spokes are in one VPC</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">2. Routing VPC is a spoke</td><td role="cell" data-label="Check">List the hub spokes</td><td role="cell" data-label="Pass condition">The same VPC is also a VPC spoke</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">3. Propagation is on</td><td role="cell" data-label="Check">Describe the hub</td><td role="cell" data-label="Pass condition"><code>exportPsc</code> is true</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">4. The connection propagates</td><td role="cell" data-label="Check"><code>hubs query-status</code></td><td role="cell" data-label="Pass condition">READY for each target spoke. <b>Passed.</b></td></tr>
+        <tr role="row"><td role="cell" data-label="Case">5. On-premises access</td><td role="cell" data-label="Check">Connect from on-premises to the endpoint</td><td role="cell" data-label="Pass condition">It works through each regional transit</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">6. Failover</td><td role="cell" data-label="Check">Drop one transit and repeat case 5</td><td role="cell" data-label="Pass condition">It still works over the other transit</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">7. FireNet</td><td role="cell" data-label="Check">Repeat case 5 with inspection on</td><td role="cell" data-label="Pass condition">Traffic is still inspected</td></tr>
+        <tr role="row"><td role="cell" data-label="Case">8. Negative control</td><td role="cell" data-label="Check">Use a hub with two routing VPCs</td><td role="cell" data-label="Pass condition">On-premises cannot reach the endpoint</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>On-premises access through the Aviatrix transit, failover, FireNet inspection and the negative control, cases 5 to 8 (<em>to be validated</em>).</li>
+      <li>Whether the old duplicate endpoints and the propagated one can run side by side during a cutover (<em>to be validated</em>).</li>
+      <li>Why the stock Python web server returned empty replies (<em>to be validated</em>).</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/psc-propagated-connection-overview">PSC connection propagation through NCC (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/vpc/docs/about-propagated-connections">About propagated connections (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/dynamic-route-exchange-with-vpc-spokes">Route exchange with VPC spokes (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/overview">Network Connectivity Center overview (Google Cloud)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all NCC notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>

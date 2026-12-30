@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A single-region Terraform build that joins an Aviatrix transit to Google Cloud VPCs through Network Connectivity Center, and why traffic worked in one direction only.">
+<meta name="theme-color" content="#F0F3F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1514" media="(prefers-color-scheme: dark)">
+<title>Connecting an Aviatrix transit to GCP with NCC | Synqmatic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+<link rel="stylesheet" href="../../../../css/styles.css">
+<script src="../../../../js/site.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="site">
+  <a class="wordmark" href="../../../../index.html">Synqmatic<i aria-hidden="true"></i></a>
+  <nav class="main" aria-label="Main">
+    <a href="../../../../index.html">Home</a>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">Dark</button>
+  </nav>
+</header>
+</div>
+<div class="wrap">
+<div class="post-head">
+  <p class="crumbs"><a href="../../../../index.html">Synqmatic</a> / <a href="../../../index.html">Cloud</a> / <a href="../../index.html">GCP</a> / <a href="../index.html">Network Connectivity Center</a> / Connecting an Aviatrix transit to GCP with NCC</p>
+  <h1>NCC can only share the routes your Cloud Router learns, so advertise every Aviatrix spoke CIDR.</h1>
+  <dl class="meta">
+    <div><dt>Published</dt><dd>2026-12-30</dd></div>
+    <div><dt>Section</dt><dd>Cloud / GCP</dd></div>
+    <div><dt>Topic</dt><dd>GCP / NCC</dd></div>
+    <div><dt>Reading time</dt><dd>6 min</dd></div>
+  </dl>
+</div>
+
+<article class="article">
+  <section id="short">
+    <h2>The short version</h2>
+    <ul>
+      <li>What I tried: a single-region build of an Aviatrix transit with Google's Network Connectivity Center (NCC), in Terraform, based on Aviatrix's design guide.</li>
+      <li>What happened: traffic from an Aviatrix spoke reached a Google Cloud VPC, but the return direction failed. The Cloud Router had never learned the spoke's CIDR, so NCC had no route to share.</li>
+      <li>What I would do next: confirm the return path now that the CIDR is advertised.</li>
+    </ul>
+    <p>Details marked <em>to be validated</em> below have not been confirmed yet.</p>
+  </section>
+
+  <section id="context">
+    <h2>The problem and the context</h2>
+    <p>NCC is Google Cloud's hub for connecting networks. VPCs join it as VPC spokes. VPN tunnels, Interconnect attachments and router appliance VMs join it as hybrid spokes, and the routes they learn over BGP are shared through the hub.</p>
+    <p>Aviatrix transit gateways can join as router appliances. Workloads in ordinary Google Cloud VPCs can then reach Aviatrix spokes and on-premises networks without an Aviatrix gateway in every VPC.</p>
+  </section>
+
+  <section id="architecture">
+    <h2>What the build contains</h2>
+    <pre><code>On-premises
+     |
+Aviatrix transit (primary + HA) ------ Aviatrix spoke VPC
+     |                                   spoke gateway
+     | BGP over LAN                      test VM
+     |
+BGP over LAN VPC
+  Cloud Router (2 interfaces)
+     |
+     | router appliance spoke
+     |
+  NCC hub
+     |
+     | VPC spoke
+     |
+Host VPC
+  private GKE, test VM</code></pre>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Component</th><th role="columnheader">What it does</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Component">Aviatrix transit gateway pair</td><td role="cell" data-label="What it does">The hub of the Aviatrix network, and the BGP peer of the Cloud Router. Primary and HA are in two zones.</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">BGP over LAN VPC</td><td role="cell" data-label="What it does">Holds the Cloud Router and one LAN interface from each transit gateway</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Cloud Router</td><td role="cell" data-label="What it does">Two interfaces, set up as a redundant pair. One peers with the primary gateway, the other with the HA gateway.</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">NCC hub</td><td role="cell" data-label="What it does">Shares routes between a VPC spoke (the host VPC) and a router appliance spoke (the transit gateways)</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Host VPC</td><td role="cell" data-label="What it does">Ordinary Google Cloud workloads, including a private GKE cluster and a test VM</td></tr>
+        <tr role="row"><td role="cell" data-label="Component">Aviatrix spoke VPC</td><td role="cell" data-label="What it does">A spoke gateway attached to the transit, and a second test VM</td></tr>
+      </tbody>
+    </table></div>
+    <p>FireNet, Aviatrix's firewall insertion feature, is turned on but no firewall is deployed. One can be added later without rebuilding the transit gateways. On GCP this takes several VPCs, because each network interface on a VM has to be in a different VPC.</p>
+    <h3>Traffic paths</h3>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Traffic</th><th role="columnheader">Path</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Traffic">Aviatrix spoke to host VPC</td><td role="cell" data-label="Path">Spoke gateway, transit gateway, BGP over LAN VPC, host VPC. NCC supplies the routes. There is no NAT.</td></tr>
+        <tr role="row"><td role="cell" data-label="Traffic">On-premises to Google APIs</td><td role="cell" data-label="Path">Transit gateway, then the BGP over LAN VPC, using static routes for the two <code>googleapis.com</code> ranges. This does not use the NCC hub.</td></tr>
+        <tr role="row"><td role="cell" data-label="Traffic">On-premises to the private GKE control plane</td><td role="cell" data-label="Path">Transit gateway, internal load balancer, Aviatrix NAT gateway, GKE private endpoint</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="return-path">
+    <h2>The return path problem</h2>
+    <p>The test VM in the Aviatrix spoke could reach the test VM in the host VPC. The other direction did not work.</p>
+    <ul>
+      <li><b>Spoke to host worked</b> because the Cloud Router advertises the host VPC's subnet to the transit gateways.</li>
+      <li><b>Host to spoke failed</b> because nothing advertised the spoke's CIDR to the Cloud Router. NCC can only share routes that the Cloud Router has learned.</li>
+    </ul>
+    <p>I was already advertising <code>0.0.0.0/0</code>, and that was not enough. The design guide gives the same warning for on-premises CIDRs: a tagged default route on the gateway instance takes priority over the default route learned through BGP. So list each network by its own CIDR:</p>
+    <pre><code>manual_bgp_advertised_cidrs = toset(concat(
+  ["0.0.0.0/0"],
+  var.on_prem_cidrs,
+  var.avx_cidrs_to_advertise, # every Aviatrix spoke CIDR
+))</code></pre>
+    <p>This list is manual. When you attach another spoke, add its CIDR here too, or it will fail in the same one-way fashion.</p>
+    <h3>The setting on the other side</h3>
+    <p>Hybrid spokes do not import the hub's subnets by default. Without that import, the Cloud Router does not advertise the VPC spokes' subnets to the transit gateways. Set it on the router appliance spoke:</p>
+    <pre><code>linked_router_appliance_instances {
+  # instances ...
+  site_to_site_data_transfer = true
+  include_import_ranges      = ["ALL_IPV4_RANGES"]
+}</code></pre>
+  </section>
+
+  <section id="deploy">
+    <h2>Deploying it in two phases</h2>
+    <p>The Aviatrix controller creates the gateway VMs and picks their LAN addresses. Terraform does not know either one in advance, but the Cloud Router peers and the NCC spoke need both.</p>
+    <ol>
+      <li>Fill in the project, controller and account values.</li>
+      <li>Create the transit gateways first, with the targeted command below.</li>
+      <li>Check the name of the HA gateway's VM. The lab assumes the gateway name plus <code>-hagw</code>, which has changed between controller versions.</li>
+      <li>Run a full <code>terraform apply</code>. The lookups now find the VMs and their real addresses.</li>
+      <li>Grant the IAP tunnel role to whoever will SSH to the test VMs, then run <code>ping</code> and <code>iperf3</code> in both directions.</li>
+    </ol>
+    <pre><code># phase 1: the transit gateways only
+terraform apply -target=aviatrix_transit_gateway.central
+
+# phase 2: everything else
+terraform apply</code></pre>
+    <p>A gateway VM has several interfaces, so find the LAN address by matching the subnet. Do not assume it is the first one in the list.</p>
+  </section>
+
+  <section id="errors">
+    <h2>Other errors I hit</h2>
+    <div class="tablewrap"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Symptom</th><th role="columnheader">Cause</th><th role="columnheader">Fix</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Symptom">Cloud Router peer is missing router appliance instance</td><td role="cell" data-label="Cause">A peer on a subnet interface has to name the appliance VM</td><td role="cell" data-label="Fix">Set <code>router_appliance_instance</code>, and use the real LAN IP of the instance</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">External device connection returns "VPC not found"</td><td role="cell" data-label="Cause"><code>vpc_id</code> was the BGP over LAN VPC</td><td role="cell" data-label="Fix">Use the VPC that the transit gateway was launched in</td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Gateway placement errors</td><td role="cell" data-label="Cause">On GCP, <code>vpc_reg</code> takes a zone, not a region</td><td role="cell" data-label="Fix">Pass a zone, such as <code>us-central1-a</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Type error on <code>manual_bgp_advertised_cidrs</code></td><td role="cell" data-label="Cause">The attribute is a set, not a comma-separated string</td><td role="cell" data-label="Fix">Wrap the list in <code>toset()</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Load balancer backend rejected with balancing mode UTILIZATION</td><td role="cell" data-label="Cause">Internal passthrough load balancers need CONNECTION</td><td role="cell" data-label="Fix">Set <code>balancing_mode = "CONNECTION"</code></td></tr>
+        <tr role="row"><td role="cell" data-label="Symptom">Route name rejected</td><td role="cell" data-label="Cause">The name was built from a CIDR and still had dots in it</td><td role="cell" data-label="Fix">Replace both <code>/</code> and <code>.</code> with <code>-</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="notes">
+    <h2>Before you reuse this design</h2>
+    <ul>
+      <li><b>BGP redundancy.</b> Each gateway here peers with one Cloud Router interface. Google's guidance is for each appliance VM to peer with both interfaces of the pair.</li>
+      <li><b>Encryption throughput.</b> High Performance Encryption (HPE) needs both ends to support it. The spoke gateway has it on, but the transit gateway does not, so this attachment is a standard encrypted tunnel. Turning it on for the transit also limits you to certain instance sizes.</li>
+      <li><b>The GKE NAT gateway.</b> Check that you still need it. On GKE 1.29 or later the private endpoint is an address in your own VPC, and GKE also has a DNS-based endpoint. Either may let on-premises clients in without the load balancer and NAT gateway (<em>to be validated</em>).</li>
+      <li><b>Private Service Connect.</b> The BGP over LAN VPC is not a VPC spoke in this build. To reach propagated endpoints from on-premises, it has to be. See <a href="psc-propagation-single-routing-vpc.html">PSC propagation over NCC</a>.</li>
+    </ul>
+  </section>
+
+  <section id="wrong">
+    <h2>What I have not confirmed</h2>
+    <ul>
+      <li>That host to spoke traffic works after the CIDR change (<em>to be validated</em>).</li>
+      <li>The HA instance name on the controller version you run (<em>to be validated</em>).</li>
+      <li>The FireNet and BGP over LAN argument names on the provider version you pin (<em>to be validated</em>).</li>
+      <li>HPE from end to end, with the transit gateway converted (<em>to be validated</em>).</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <h2>Sources and further reading</h2>
+    <ul>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/overview">Network Connectivity Center overview (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/dynamic-route-exchange-with-vpc-spokes">Route exchange with VPC spokes (Google Cloud)</a></li>
+      <li><a href="https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/ra-overview">Router appliance overview (Google Cloud)</a></li>
+      <li><a href="https://docs.aviatrix.com/documentation/v8.0/network/external-connection-create-bgp-over-lan.html">BGP over LAN connection (Aviatrix)</a></li>
+    </ul>
+  </section>
+  <a class="back" href="../index.html">Back to all NCC notes</a>
+</article>
+</div>
+
+<div class="wrap">
+<footer class="site-f">
+  <span>Synqmatic. A notebook of technology explorations.</span>
+</footer>
+</div>
+</body>
+</html>
